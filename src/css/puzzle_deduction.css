@@ -1,0 +1,552 @@
+/* 추리 퍼즐 — type 'deduction' (src/puzzles/deduction_grid.js). 알리바이 격자 · 모순 격파 · 배후 연결.
+   접두사 pz-deduction-. 색은 tokens.css의 변수만 쓴다. 움직임은 transform/opacity만. */
+
+/* ───────── 공통 틀 ───────── */
+.pz-deduction-stage {
+  position: absolute; inset: 0; box-sizing: border-box; overflow: hidden;
+  font-family: var(--font-serif); color: var(--hanji); background: var(--ink);
+  pointer-events: none; -webkit-user-select: none; user-select: none;
+}
+.pz-deduction-pad {
+  position: absolute; inset: 0; box-sizing: border-box; overflow: hidden;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 10px 10px;
+  font-family: var(--font-serif); color: var(--hanji); background: var(--ink);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pz-deduction-pad.pz-deduction-tight { gap: 6px; padding: 6px 8px 8px; }
+.pz-deduction-pad.pz-deduction-roomy { gap: 10px; padding: 10px 12px 12px; }
+
+/* 버튼 — 새긴 황동 테두리, 광택 없음 */
+.pz-deduction-btn {
+  -webkit-appearance: none; appearance: none; margin: 0; box-sizing: border-box;
+  min-width: var(--tap); min-height: var(--tap);
+  font: inherit; color: var(--hanji); text-align: left;
+  background: var(--ink-2); border: 1px solid var(--brass-faint); border-radius: var(--radius-sm);
+  touch-action: none; cursor: pointer; outline: none;
+  transition: transform 0.12s var(--ease), opacity 0.2s var(--ease);
+}
+.pz-deduction-btn:focus-visible { box-shadow: 0 0 0 1px var(--brass); }
+.pz-deduction-btn.pz-deduction-press { transform: scale(0.965); }
+.pz-deduction-key {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px;
+  text-align: center; white-space: nowrap; letter-spacing: 0.04em;
+  border-color: var(--brass-dim); color: var(--brass);
+}
+.pz-deduction-commit {
+  flex: 0 0 auto; min-width: 7.2em; font-weight: 700; letter-spacing: 0.1em;
+  color: var(--hanji-dim); border-color: var(--brass-dim); opacity: 0.78;
+}
+.pz-deduction-commit.pz-deduction-is-ready {
+  color: var(--hanji); background: var(--vermilion); border-color: var(--vermilion-bright); opacity: 1;
+}
+.pz-deduction-tri {
+  display: inline-block; width: 0; height: 0;
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid currentColor;
+}
+.pz-deduction-is-locked { pointer-events: none; }
+.pz-deduction-is-locked .pz-deduction-btn { opacity: 0.55; }
+.pz-deduction-is-locked .pz-deduction-commit { opacity: 0.4; }
+
+/* 끄는 스크롤 면 */
+.pz-deduction-scroll { position: relative; overflow: hidden; touch-action: none; }
+.pz-deduction-scroll-in { position: relative; will-change: transform; }
+.pz-deduction-scroll::before, .pz-deduction-scroll::after {
+  content: ''; position: absolute; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.2s var(--ease);
+}
+.pz-deduction-scroll-y::before { left: 0; right: 0; top: 0; height: 18px; background: linear-gradient(var(--ink), transparent); }
+.pz-deduction-scroll-y::after { left: 0; right: 0; bottom: 0; height: 22px; background: linear-gradient(transparent, var(--ink)); }
+.pz-deduction-scroll-x::before { top: 0; bottom: 0; left: 0; width: 18px; background: linear-gradient(90deg, var(--ink), transparent); }
+.pz-deduction-scroll-x::after { top: 0; bottom: 0; right: 0; width: 26px; background: linear-gradient(90deg, transparent, var(--ink)); }
+.pz-deduction-can-prev::before, .pz-deduction-can-next::after { opacity: 1; }
+
+/* 그림이 없을 때의 황동 원판 */
+.pz-deduction-art-none {
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-hanja); color: var(--brass); background: var(--teal);
+}
+.pz-deduction-chip-thumb svg, .pz-deduction-c-bust svg, .pz-deduction-l-face svg, .pz-deduction-l-ent-face svg {
+  display: block; width: 100%; height: 100%;
+}
+
+/* 물증 쟁반 */
+.pz-deduction-tray { flex: 0 0 auto; height: 60px; }
+.pz-deduction-tight .pz-deduction-tray { height: 54px; }
+.pz-deduction-tray-in { display: inline-flex; gap: 6px; height: 100%; padding-right: 2px; }
+.pz-deduction-chip {
+  position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+  width: 8.4em; height: 100%; padding: 0 8px 0 5px; touch-action: none;
+}
+.pz-deduction-chip-thumb {
+  flex: 0 0 auto; width: 38px; height: 38px; overflow: hidden; border-radius: 4px;
+  background: var(--ink-3); border: 1px solid var(--brass-faint);
+}
+.pz-deduction-tight .pz-deduction-chip-thumb { width: 34px; height: 34px; }
+.pz-deduction-chip-name {
+  flex: 1 1 auto; min-width: 0; font-size: 0.8em; line-height: 1.25; color: var(--hanji-dim);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: keep-all;
+}
+.pz-deduction-chip-used {
+  position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; transform: rotate(45deg) scale(0);
+  background: var(--vermilion-bright); transition: transform 0.25s var(--ease-out);
+}
+.pz-deduction-chip.pz-deduction-is-on { border-color: var(--brass); background: var(--ink-3); }
+.pz-deduction-chip.pz-deduction-is-on .pz-deduction-chip-name { color: var(--hanji); }
+.pz-deduction-chip.pz-deduction-is-on .pz-deduction-chip-thumb { border-color: var(--brass); }
+.pz-deduction-chip.pz-deduction-is-spent { opacity: 0.42; }
+.pz-deduction-chip.pz-deduction-is-spent .pz-deduction-chip-used { transform: rotate(45deg) scale(1); }
+
+/* 아래 줄: 쪽지 + 실행 */
+.pz-deduction-bar { flex: 0 0 auto; display: flex; gap: 8px; height: 50px; }
+.pz-deduction-tight .pz-deduction-bar { height: 46px; }
+.pz-deduction-strip {
+  flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 4px 2px 0 10px;
+  border-left: 2px solid var(--brass-dim); display: flex; flex-direction: column; justify-content: center;
+}
+.pz-deduction-strip-head {
+  font-size: 0.78em; line-height: 1.3; color: var(--brass); letter-spacing: 0.04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pz-deduction-strip-body {
+  font-size: 0.76em; line-height: 1.35; color: var(--hanji-dim);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.pz-deduction-strip.pz-deduction-is-empty { border-left-color: var(--hanji-faint); }
+.pz-deduction-strip.pz-deduction-is-empty .pz-deduction-strip-head { color: var(--hanji-dim); }
+
+/* 진행 표식(마름모) */
+.pz-deduction-pips { display: flex; gap: 7px; align-items: center; }
+.pz-deduction-pip {
+  display: block; width: 7px; height: 7px; box-sizing: border-box;
+  border: 1px solid var(--brass-dim); transform: rotate(45deg);
+}
+.pz-deduction-pip.pz-deduction-is-on { background: var(--vermilion-bright); border-color: var(--vermilion-bright); }
+
+/* 공통 움직임 */
+.pz-deduction-shake { animation: pz-deduction-shake 0.42s var(--ease) both; }
+@keyframes pz-deduction-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(1.5px); }
+}
+.pz-deduction-turn { animation: pz-deduction-turn 0.38s var(--ease-out) backwards; }
+@keyframes pz-deduction-turn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ───────── grid: 한지 쪽지 (stage) ───────── */
+.pz-deduction-g-stage { display: flex; flex-direction: column; align-items: center; padding: 14px 16px 10px; gap: 9px; }
+.pz-deduction-g-slip {
+  position: relative; flex: 1 1 auto; min-height: 0; width: 100%; max-width: 380px; box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 0.7em 1.05em 0.9em;
+  background: var(--hanji); color: var(--ink); border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--brass-dim), 0 10px 26px var(--ink);
+  transform: rotate(-0.5deg);
+}
+.pz-deduction-g-slip::before {
+  content: ''; position: absolute; left: 0.55em; right: 0.55em; top: 2.1em; height: 1px; background: var(--brass-dim); opacity: 0.6;
+}
+.pz-deduction-g-slip-head {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 1.6em; margin-bottom: 0.55em;
+  font-size: 0.78em; letter-spacing: 0.12em; color: var(--brass-dim); font-weight: 700;
+}
+.pz-deduction-g-slip-mark {
+  padding: 1px 6px; border: 1.5px solid var(--vermilion); color: var(--vermilion); letter-spacing: 0.1em;
+  transform: rotate(-6deg) scale(1.4); opacity: 0; transition: opacity 0.2s var(--ease), transform 0.25s var(--ease-out);
+}
+.pz-deduction-g-slip.pz-deduction-is-checked .pz-deduction-g-slip-mark { opacity: 0.9; transform: rotate(-6deg) scale(1); }
+.pz-deduction-g-slip-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; align-items: center; }
+.pz-deduction-g-slip-text {
+  margin: 0; width: 100%; line-height: 1.55; letter-spacing: 0.01em; word-break: keep-all; overflow-wrap: anywhere;
+  transition: opacity 0.25s var(--ease);
+}
+.pz-deduction-g-slip.pz-deduction-is-checked .pz-deduction-g-slip-text { opacity: 0.42; }
+.pz-deduction-g-result {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.3em;
+  opacity: 0; pointer-events: none;
+}
+.pz-deduction-is-solved .pz-deduction-g-slip-text { opacity: 0; }
+.pz-deduction-is-solved .pz-deduction-g-result { opacity: 1; }
+.pz-deduction-g-result-line {
+  display: flex; align-items: center; gap: 0.5em; font-size: 1.02em; line-height: 1.3;
+  opacity: 0; transform: translateX(-6px); transition: opacity 0.35s var(--ease), transform 0.35s var(--ease-out);
+}
+.pz-deduction-g-result-line.pz-deduction-is-on { opacity: 1; transform: none; }
+.pz-deduction-g-result-o {
+  flex: 0 0 auto; width: 0.72em; height: 0.72em; box-sizing: border-box; border: 2px solid var(--vermilion); border-radius: 50%;
+}
+.pz-deduction-g-result-who { flex: 0 0 4.6em; font-weight: 700; white-space: nowrap; }
+.pz-deduction-g-result-dash { flex: 0 0 1.4em; height: 1px; background: var(--brass-dim); }
+.pz-deduction-g-result-where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-deduction-g-pips { flex: 0 0 auto; display: flex; gap: 8px; align-items: center; height: 10px; }
+.pz-deduction-g-pip {
+  display: block; width: 6px; height: 6px; box-sizing: border-box; border: 1px solid var(--brass-dim); transform: rotate(45deg);
+  transition: transform 0.2s var(--ease-out);
+}
+.pz-deduction-g-pip.pz-deduction-is-checked { background: var(--brass-dim); }
+.pz-deduction-g-pip.pz-deduction-is-now { border-color: var(--brass); transform: rotate(45deg) scale(1.35); }
+.pz-deduction-g-pip.pz-deduction-is-now.pz-deduction-is-checked { background: var(--brass); }
+
+/* ───────── grid: 표 (pad) ───────── */
+.pz-deduction-g-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.pz-deduction-g-table { display: grid; gap: 0; position: relative; }
+.pz-deduction-g-corner { border-right: 1px solid var(--brass-dim); border-bottom: 1px solid var(--brass-dim); }
+.pz-deduction-g-ch, .pz-deduction-g-rh {
+  box-sizing: border-box; display: flex; overflow: hidden; color: var(--hanji-dim);
+  transition: opacity 0.2s var(--ease);
+}
+.pz-deduction-g-ch {
+  align-items: flex-end; justify-content: center; padding: 0 2px 4px; text-align: center;
+  border-bottom: 1px solid var(--brass-dim);
+}
+.pz-deduction-g-rh {
+  align-items: center; justify-content: flex-end; padding: 0 8px 0 2px; text-align: right;
+  border-right: 1px solid var(--brass-dim);
+}
+.pz-deduction-g-ht { display: block; line-height: 1.15; word-break: keep-all; letter-spacing: 0.01em; }
+.pz-deduction-g-ch.pz-deduction-is-hot, .pz-deduction-g-rh.pz-deduction-is-hot { color: var(--brass); }
+.pz-deduction-g-cell {
+  position: relative; min-width: 0; min-height: 0; padding: 0; border-radius: 0;
+  background: transparent; border: 0; border-right: 1px solid var(--hanji-faint); border-bottom: 1px solid var(--hanji-faint);
+}
+.pz-deduction-g-cell.pz-deduction-press { transform: none; background: var(--brass-faint); }
+.pz-deduction-g-o, .pz-deduction-g-x {
+  position: absolute; left: 50%; top: 50%; width: var(--pzd-mark, 24px); height: var(--pzd-mark, 24px);
+  margin: calc(var(--pzd-mark, 24px) / -2) 0 0 calc(var(--pzd-mark, 24px) / -2); box-sizing: border-box;
+  opacity: 0; transform: scale(0.6); transition: opacity 0.16s var(--ease), transform 0.2s var(--ease-out);
+}
+.pz-deduction-g-o { border: 2.5px solid var(--vermilion-bright); border-radius: 50%; }
+.pz-deduction-g-x::before, .pz-deduction-g-x::after {
+  content: ''; position: absolute; left: 12%; right: 12%; top: 50%; height: 1.5px; margin-top: -0.75px;
+  background: var(--hanji-dim); transform: rotate(45deg);
+}
+.pz-deduction-g-x::after { transform: rotate(-45deg); }
+.pz-deduction-g-cell[data-m="1"] .pz-deduction-g-o { opacity: 1; transform: none; }
+.pz-deduction-g-cell[data-m="2"] .pz-deduction-g-x { opacity: 0.75; transform: scale(0.78); }
+.pz-deduction-g-cell.pz-deduction-is-clash::after {
+  content: ''; position: absolute; inset: 3px; border: 1px dashed var(--vermilion-bright); opacity: 0.7; pointer-events: none;
+}
+.pz-deduction-g-cell.pz-deduction-is-clash .pz-deduction-g-o { opacity: 0.7; }
+.pz-deduction-g-cell.pz-deduction-is-proof .pz-deduction-g-o { animation: pz-deduction-glow 0.6s var(--ease-out) both; }
+.pz-deduction-g-cell.pz-deduction-is-proof::before {
+  content: ''; position: absolute; inset: 2px; background: var(--vermilion); opacity: 0.22; pointer-events: none;
+}
+@keyframes pz-deduction-glow {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.3); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pz-deduction-g-table.pz-deduction-is-sealed .pz-deduction-g-cell[data-m="2"] .pz-deduction-g-x { opacity: 0.3; }
+.pz-deduction-g-table.pz-deduction-is-sealed .pz-deduction-g-cell.pz-deduction-is-proof .pz-deduction-g-x { opacity: 0; }
+.pz-deduction-g-legend {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 6px; height: 16px; font-size: 0.72em; color: var(--hanji-dim);
+  justify-content: center; white-space: nowrap; overflow: hidden;
+}
+.pz-deduction-g-legend-o, .pz-deduction-g-legend-x { position: relative; display: block; width: 10px; height: 10px; box-sizing: border-box; }
+.pz-deduction-g-legend-o { border: 1.5px solid var(--vermilion-bright); border-radius: 50%; }
+.pz-deduction-g-legend-x::before, .pz-deduction-g-legend-x::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 4.5px; height: 1px; background: var(--hanji-dim); transform: rotate(45deg);
+}
+.pz-deduction-g-legend-x::after { transform: rotate(-45deg); }
+.pz-deduction-g-legend-tip { margin-left: 6px; opacity: 0.7; }
+.pz-deduction-tight .pz-deduction-g-legend-tip { display: none; }
+.pz-deduction-g-bar { flex: 0 0 auto; display: flex; gap: 7px; height: 48px; }
+.pz-deduction-g-next { flex: 0 0 auto; padding: 0 10px; }
+.pz-deduction-g-next-key { color: var(--hanji-dim); }
+.pz-deduction-g-next-no { font-variant-numeric: tabular-nums; color: var(--brass); }
+.pz-deduction-g-check { flex: 0 0 auto; padding: 0 10px; color: var(--hanji-dim); border-color: var(--brass-faint); }
+.pz-deduction-g-check-box { display: block; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--brass-dim); position: relative; }
+.pz-deduction-g-check-box::after {
+  content: ''; position: absolute; left: 3px; top: 0; width: 4px; height: 7px; border-right: 1.5px solid var(--brass); border-bottom: 1.5px solid var(--brass);
+  transform: rotate(45deg) scale(0); transition: transform 0.18s var(--ease-out);
+}
+.pz-deduction-g-check.pz-deduction-is-on { color: var(--brass); border-color: var(--brass-dim); }
+.pz-deduction-g-check.pz-deduction-is-on .pz-deduction-g-check-box::after { transform: rotate(45deg) scale(1); }
+.pz-deduction-g-bar .pz-deduction-commit { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
+
+/* ───────── contradiction: 심문 (stage) ───────── */
+.pz-deduction-c-stage {
+  display: grid; grid-template-columns: minmax(118px, 44%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 0.9em; padding: 12px 14px 10px;
+}
+.pz-deduction-c-figure {
+  position: relative; grid-column: 1; grid-row: 1 / span 2; min-height: 0; max-width: 210px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transition: opacity 0.6s var(--ease);
+}
+/* 얼굴 클로즈업: 흉상 그림을 얼굴 쪽으로 당겨 눈을 마주치게 한다 */
+.pz-deduction-c-bust {
+  position: relative; width: 100%; flex: 1 1 auto; min-height: 0; overflow: hidden; border-radius: 3px;
+  background: var(--ink-2); box-shadow: 0 0 0 1px var(--brass-dim);
+  font-size: 2.2em;
+}
+.pz-deduction-c-bust > svg { transform-origin: 50% 28%; transition: transform 0.9s var(--ease); }
+.pz-deduction-is-strain-1 .pz-deduction-c-bust > svg { transform: scale(1.06); }
+.pz-deduction-is-strain-2 .pz-deduction-c-bust > svg { transform: scale(1.13); }
+.pz-deduction-c-bust::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, transparent 62%, var(--ink) 100%);
+}
+/* 평정의 등잔불 셋 */
+.pz-deduction-c-flames {
+  position: absolute; left: 6px; top: 6px; z-index: 2; display: flex; gap: 5px; padding: 4px 7px 3px;
+  border-radius: 10px; background: rgba(10, 10, 12, 0.72); box-shadow: 0 0 0 1px var(--brass-faint);
+}
+.pz-deduction-c-flame { display: block; width: 11px; height: 16px; }
+.pz-deduction-c-flame svg { display: block; width: 100%; height: 100%; fill: var(--brass); filter: drop-shadow(0 0 3px rgba(212, 163, 89, 0.75)); transition: opacity 0.4s var(--ease), fill 0.4s var(--ease); }
+.pz-deduction-c-flame.pz-deduction-is-out svg { fill: var(--hanji-faint); opacity: 0.35; filter: none; }
+.pz-deduction-c-flame.pz-deduction-snuff svg { animation: pz-deduction-snuff 0.7s var(--ease) both; }
+@keyframes pz-deduction-snuff {
+  0% { transform: scale(1.25); opacity: 1; fill: var(--brass); }
+  40% { transform: scale(0.6) translateY(-2px); opacity: 0.8; }
+  100% { transform: none; opacity: 0.35; }
+}
+.pz-deduction-c-flames.pz-deduction-glow { animation: pz-deduction-glow 1.4s var(--ease) both; }
+.pz-deduction-is-strain-2 .pz-deduction-c-flame:not(.pz-deduction-is-out) svg { animation: pz-deduction-gutter 0.9s ease-in-out infinite alternate; }
+@keyframes pz-deduction-gutter { from { opacity: 1; } to { opacity: 0.45; } }
+/* 조여 드는 어둠: 불이 꺼질수록 가장자리가 먹으로 잠긴다 */
+.pz-deduction-c-strain {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s var(--ease);
+  background: radial-gradient(ellipse at 50% 45%, transparent 30%, rgba(4, 4, 6, 0.96) 100%);
+}
+.pz-deduction-is-strain-1 .pz-deduction-c-strain { opacity: 0.55; }
+.pz-deduction-is-strain-2 .pz-deduction-c-strain { opacity: 0.9; }
+.pz-deduction-is-collapse .pz-deduction-c-strain { opacity: 1; background: rgba(4, 4, 6, 0.86); }
+.pz-deduction-is-collapse .pz-deduction-c-speech, .pz-deduction-is-collapse .pz-deduction-c-slot { opacity: 0.2; transition: opacity 0.8s var(--ease); }
+.pz-deduction-c-name { flex: 0 0 auto; margin-top: 4px; font-size: 0.86em; color: var(--brass); letter-spacing: 0.04em; text-align: center; line-height: 1.2; word-break: keep-all; }
+.pz-deduction-c-role { flex: 0 0 auto; font-size: 0.7em; color: var(--hanji-dim); text-align: center; line-height: 1.2; word-break: keep-all; }
+.pz-deduction-c-speech { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pz-deduction-c-speaker {
+  flex: 0 0 auto; height: 1.7em; display: flex; align-items: center; gap: 0.6em; font-size: 0.78em; letter-spacing: 0.06em;
+  transition: opacity 0.25s var(--ease);
+}
+.pz-deduction-c-speaker-no { flex: 0 0 auto; white-space: nowrap; color: var(--brass); font-weight: 700; }
+.pz-deduction-c-speaker-who { color: var(--hanji-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-deduction-c-mini {
+  margin-left: auto; padding: 0 5px; border: 1px solid var(--vermilion-bright); color: var(--vermilion-bright); font-size: 0.9em;
+  opacity: 0; transition: opacity 0.2s var(--ease);
+}
+.pz-deduction-c-speaker.pz-deduction-is-broken .pz-deduction-c-mini { opacity: 1; }
+.pz-deduction-c-ask {
+  flex: 0 0 auto; margin: 0; padding: 0.1em 0 0.35em; display: flex; align-items: baseline; gap: 0.55em;
+  font-size: 0.78em; line-height: 1.35; color: var(--hanji-dim); word-break: keep-all;
+}
+.pz-deduction-c-ask.pz-deduction-is-empty { display: none; }
+.pz-deduction-c-ask-key { flex: 0 0 auto; color: var(--brass); letter-spacing: 0.04em; }
+.pz-deduction-c-ask-text { min-width: 0; }
+.pz-deduction-c-box { position: relative; flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--brass-faint); }
+.pz-deduction-c-layer { position: absolute; inset: 0.45em 0 0.3em; display: flex; align-items: center; transition: opacity 0.3s var(--ease); }
+.pz-deduction-c-quote { margin: 0; width: 100%; line-height: 1.5; letter-spacing: 0.01em; word-break: keep-all; overflow-wrap: anywhere; color: var(--hanji); }
+.pz-deduction-c-layer-quote.pz-deduction-is-struck .pz-deduction-c-quote {
+  color: var(--hanji-dim); text-decoration: line-through; text-decoration-color: var(--brass); text-decoration-thickness: 1.5px;
+}
+.pz-deduction-c-stamp {
+  position: absolute; right: 0.2em; bottom: 0.1em; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 2.5em; height: 3.9em; box-sizing: border-box; border: 2.5px solid var(--vermilion-bright); border-radius: 3px;
+  color: var(--vermilion-bright); font-family: var(--font-hanja); font-weight: 700; font-size: 1.05em; line-height: 1.12;
+  background: var(--ink); opacity: 0; transform: rotate(-9deg) scale(1.9);
+}
+.pz-deduction-c-layer-quote.pz-deduction-is-broken .pz-deduction-c-stamp { opacity: 0.9; transform: rotate(-9deg) scale(1); }
+.pz-deduction-is-hit .pz-deduction-c-stamp { animation: pz-deduction-stamp 0.34s cubic-bezier(0.3, 0, 0.4, 1) both; }
+@keyframes pz-deduction-stamp {
+  0% { opacity: 0; transform: rotate(-9deg) scale(2.3); }
+  60% { opacity: 1; transform: rotate(-9deg) scale(0.92); }
+  100% { opacity: 0.94; transform: rotate(-9deg) scale(1); }
+}
+/* 하단 대사 카드(받아침 · 독백 · 결렬) — c-cover 안 */
+.pz-deduction-c-layer-line {
+  position: relative; inset: auto; flex: 1 1 auto; width: 100%; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  gap: 0.7em; padding: 0.9em 0.4em; border-top: 1px solid var(--brass-dim); border-bottom: 1px solid var(--brass-dim);
+}
+.pz-deduction-c-line-who { font-size: 0.82em; letter-spacing: 0.16em; color: var(--brass); }
+.pz-deduction-c-line { margin: 0; width: 100%; text-align: center; font-family: var(--font-body); line-height: 1.6; color: var(--hanji-dim); word-break: keep-all; overflow-wrap: anywhere; }
+.pz-deduction-c-layer-line.pz-deduction-is-suspect .pz-deduction-c-line { color: var(--hanji); }
+.pz-deduction-c-layer-line.pz-deduction-is-suspect .pz-deduction-c-line-who { color: var(--vermilion-bright); }
+.pz-deduction-c-slot {
+  grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 0.6em; min-height: 1.9em; padding-top: 0.25em; min-width: 0;
+  border-top: 1px solid var(--brass-faint); font-size: 0.76em; transition: opacity 0.25s var(--ease);
+}
+.pz-deduction-c-slot-key { flex: 0 0 auto; color: var(--brass-dim); letter-spacing: 0.06em; }
+.pz-deduction-c-slot-text { flex: 1 1 auto; min-width: 0; color: var(--hanji); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-deduction-c-slot.pz-deduction-is-empty .pz-deduction-c-slot-text { color: var(--hanji-dim); opacity: 0.6; }
+.pz-deduction-c-slot.pz-deduction-is-pinned .pz-deduction-c-slot-key { color: var(--vermilion-bright); }
+.pz-deduction-c-slot.pz-deduction-is-deny .pz-deduction-c-slot-key { color: var(--brass); }
+.pz-deduction-c-slot.pz-deduction-is-deny .pz-deduction-c-slot-text { color: var(--hanji-dim); white-space: normal; line-height: 1.3; }
+.pz-deduction-is-line .pz-deduction-c-slot { opacity: 0.25; }
+.pz-deduction-c-pips { position: absolute; right: 14px; top: 16px; }
+.pz-deduction-c-stage .pz-deduction-c-speaker { padding-right: 44px; }
+.pz-deduction-c-vignette {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 60% 50%, transparent 38%, var(--vermilion) 140%);
+}
+.pz-deduction-is-hit .pz-deduction-c-vignette { animation: pz-deduction-vignette 1.1s var(--ease) both; }
+@keyframes pz-deduction-vignette {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.pz-deduction-is-hit .pz-deduction-c-box { animation: pz-deduction-jolt 0.3s var(--ease) 0.12s both; }
+@keyframes pz-deduction-jolt {
+  0%, 100% { transform: none; }
+  35% { transform: translate(2px, 2px); }
+  70% { transform: translate(-1px, 0); }
+}
+.pz-deduction-is-quiet .pz-deduction-c-figure { opacity: 0.55; }
+.pz-deduction-is-quiet .pz-deduction-c-speech { opacity: 0.35; transition: opacity 0.8s var(--ease); }
+
+/* ───────── contradiction: 문장 목록 (pad) ───────── */
+.pz-deduction-c-pad { gap: 8px; }
+.pz-deduction-list { flex: 1 1 auto; min-height: 44px; }
+.pz-deduction-list-in { display: flex; flex-direction: column; gap: 5px; }
+.pz-deduction-stmt {
+  position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 46px; padding: 6px 10px 6px 8px;
+  border-color: var(--hanji-faint); touch-action: none;
+}
+.pz-deduction-stmt-no {
+  flex: 0 0 auto; width: 1.5em; text-align: center; font-family: var(--font-hanja); color: var(--brass-dim); font-size: 0.95em;
+}
+.pz-deduction-stmt-body { flex: 1 1 auto; min-width: 0; font-size: 0.86em; line-height: 1.4; color: var(--hanji-dim); word-break: keep-all; overflow-wrap: anywhere; }
+.pz-deduction-stmt-who { display: block; font-weight: 400; font-size: 0.86em; color: var(--brass-dim); letter-spacing: 0.04em; margin-bottom: 1px; }
+.pz-deduction-stmt-mark {
+  flex: 0 0 auto; padding: 1px 4px; border: 1.5px solid var(--vermilion-bright); color: var(--vermilion-bright); font-size: 0.74em;
+  letter-spacing: 0.06em; transform: rotate(-8deg); opacity: 0; display: none;
+}
+.pz-deduction-stmt.pz-deduction-is-on { border-color: var(--brass); background: var(--ink-3); }
+.pz-deduction-stmt.pz-deduction-is-on .pz-deduction-stmt-no { color: var(--brass); }
+.pz-deduction-stmt.pz-deduction-is-on .pz-deduction-stmt-body { color: var(--hanji); }
+.pz-deduction-stmt.pz-deduction-is-broken .pz-deduction-stmt-body { opacity: 0.5; text-decoration: line-through; text-decoration-color: var(--brass-dim); }
+.pz-deduction-stmt.pz-deduction-is-broken .pz-deduction-stmt-mark { display: block; opacity: 0.9; }
+.pz-deduction-c-cover {
+  position: absolute; inset: 0; z-index: 5; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 10% 8px 14px; background: var(--ink); touch-action: none; cursor: pointer;
+}
+.pz-deduction-c-pad.pz-deduction-is-collapse .pz-deduction-c-layer-line { border-color: var(--vermilion-bright); }
+.pz-deduction-c-pad.pz-deduction-is-collapse .pz-deduction-c-line-who { color: var(--vermilion-bright); }
+.pz-deduction-is-seq .pz-deduction-c-cover { display: flex; animation: pz-deduction-turn 0.3s var(--ease) both; }
+.pz-deduction-c-cover-hint {
+  font-size: 0.8em; color: var(--hanji-dim); letter-spacing: 0.14em; padding: 6px 14px;
+  border-top: 1px solid var(--brass-faint); border-bottom: 1px solid var(--brass-faint);
+}
+
+/* ───────── contradiction: 증거 카드 · 다음 말 · 내민다/인정한다 (pad) ───────── */
+.pz-deduction-evc {
+  position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 52px; padding: 5px 10px 5px 6px;
+  border-color: var(--hanji-faint); touch-action: none;
+}
+.pz-deduction-evc .pz-deduction-chip-thumb { width: 38px; height: 38px; }
+.pz-deduction-evc-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pz-deduction-evc-name { font-weight: 700; font-size: 0.84em; line-height: 1.25; color: var(--brass); letter-spacing: 0.02em; }
+.pz-deduction-evc-fact { font-size: 0.8em; line-height: 1.4; color: var(--hanji-dim); word-break: keep-all; overflow-wrap: anywhere; }
+.pz-deduction-evc.pz-deduction-is-on { border-color: var(--brass); background: var(--ink-3); }
+.pz-deduction-evc.pz-deduction-is-on .pz-deduction-evc-fact { color: var(--hanji); }
+.pz-deduction-evc.pz-deduction-is-spent { opacity: 0.42; }
+.pz-deduction-evc.pz-deduction-is-spent .pz-deduction-chip-used { transform: rotate(45deg) scale(1); }
+.pz-deduction-c-bar .pz-deduction-c-next { flex: 1 1 auto; min-width: 0; }
+.pz-deduction-c-bar .pz-deduction-commit { flex: 1 1 auto; min-width: 0; }
+.pz-deduction-c-next.pz-deduction-is-dim { opacity: 0.35; }
+#app .pz-deduction-commit.pz-deduction-is-admit {
+  color: var(--ink); background: var(--brass); border-color: var(--brass); opacity: 1;
+  box-shadow: 0 0 14px rgba(212, 163, 89, 0.45);
+}
+.pz-deduction-commit.pz-deduction-glow { animation: pz-deduction-glow 1.4s var(--ease) both; }
+@keyframes pz-deduction-glow {
+  0% { opacity: 0.4; transform: scale(0.97); }
+  40% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.pz-deduction-c-pad.pz-deduction-is-admit .pz-deduction-evc { opacity: 0.5; }
+
+/* ───────── links: 배후 연결 보드 (stage) ───────── */
+.pz-deduction-l-stage { padding: 8px; }
+.pz-deduction-l-board {
+  position: absolute; inset: 8px; overflow: hidden; border-radius: 3px;
+  background: radial-gradient(ellipse at 50% 45%, var(--ink-3), var(--ink-2) 70%, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.pz-deduction-l-ghost, .pz-deduction-l-thread { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.pz-deduction-l-ghost { opacity: 0; transition: opacity 0.2s var(--ease); }
+.pz-deduction-l-ghost.pz-deduction-is-on { opacity: 0.85; }
+.pz-deduction-l-ghost-line { stroke: var(--brass); stroke-width: 1; stroke-dasharray: 3 5; stroke-linecap: round; }
+.pz-deduction-l-thread { opacity: 0; transform: scale(0.02); }
+.pz-deduction-l-thread.pz-deduction-is-on { animation: pz-deduction-thread 0.6s var(--ease-out) both; }
+.pz-deduction-l-thread.pz-deduction-is-still { animation: none; opacity: 1; transform: none; }
+@keyframes pz-deduction-thread {
+  0% { opacity: 0; transform: scale(0.02); }
+  30% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+.pz-deduction-l-thread-path { fill: none; stroke: var(--vermilion-bright); stroke-width: 1.7; stroke-linecap: round; }
+.pz-deduction-l-knot { fill: var(--vermilion-bright); }
+.pz-deduction-l-node {
+  position: absolute; width: var(--pzd-d, 40px); height: var(--pzd-d, 40px);
+  margin: calc(var(--pzd-d, 40px) / -2) 0 0 calc(var(--pzd-d, 40px) / -2);
+}
+.pz-deduction-l-face {
+  width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; border-radius: 50%;
+  background: var(--ink-2); box-shadow: 0 0 0 1px var(--brass-dim); font-size: 1.15em;
+  transition: transform 0.2s var(--ease-out);
+}
+.pz-deduction-l-name {
+  position: absolute; left: 50%; top: 100%; margin-top: 2px; transform: translateX(-50%);
+  white-space: nowrap; font-size: 0.82em; line-height: 1.2; color: var(--hanji-dim); letter-spacing: 0.02em;
+  text-shadow: 0 0 3px var(--ink), 0 0 6px var(--ink);
+}
+.pz-deduction-l-node.pz-deduction-is-pick .pz-deduction-l-face { box-shadow: 0 0 0 2px var(--brass); transform: scale(1.1); }
+.pz-deduction-l-node.pz-deduction-is-pick .pz-deduction-l-name { color: var(--brass); }
+.pz-deduction-l-tag {
+  position: absolute; transform: translate(-50%, -50%) scale(0.7); opacity: 0; white-space: nowrap;
+  padding: 1px 6px 2px; font-size: 0.74em; line-height: 1.25; color: var(--ink); background: var(--hanji);
+  border-radius: 2px; box-shadow: 0 0 0 1px var(--vermilion);
+  transition: opacity 0.3s var(--ease) 0.35s, transform 0.3s var(--ease-out) 0.35s;
+}
+.pz-deduction-l-tag.pz-deduction-is-on { opacity: 1; transform: translate(-50%, -50%); }
+.pz-deduction-l-tag.pz-deduction-is-still { transition: none; }
+.pz-deduction-l-pips { position: absolute; right: 16px; bottom: 14px; }
+.pz-deduction-is-web .pz-deduction-l-thread { animation: pz-deduction-web 1.1s var(--ease) both; }
+.pz-deduction-is-web .pz-deduction-l-face { animation: pz-deduction-web-node 1.1s var(--ease) both; }
+@keyframes pz-deduction-web {
+  0%, 100% { opacity: 1; transform: none; }
+  40% { opacity: 0.45; }
+}
+@keyframes pz-deduction-web-node {
+  0%, 100% { transform: none; }
+  40% { transform: scale(1.08); }
+}
+
+/* ───────── links: 인물 칩 (pad) ───────── */
+.pz-deduction-l-ents { flex: 0 0 auto; display: grid; gap: 6px; }
+.pz-deduction-l-ent { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 46px; padding: 0 6px 0 4px; }
+.pz-deduction-tight .pz-deduction-l-ent { height: 44px; }
+.pz-deduction-l-ent-face {
+  flex: 0 0 auto; width: 32px; height: 32px; overflow: hidden; border-radius: 50%; background: var(--ink-3);
+  box-shadow: 0 0 0 1px var(--brass-faint); font-size: 0.9em;
+}
+.pz-deduction-l-ent-name { flex: 1 1 auto; min-width: 0; font-size: 0.82em; line-height: 1.2; color: var(--hanji-dim); word-break: keep-all; overflow: hidden; }
+.pz-deduction-l-ent-order {
+  position: absolute; right: 3px; top: 2px; font-family: var(--font-hanja); font-size: 0.72em; color: var(--brass);
+}
+.pz-deduction-l-ent.pz-deduction-is-on { border-color: var(--brass); background: var(--ink-3); }
+.pz-deduction-l-ent.pz-deduction-is-on .pz-deduction-l-ent-name { color: var(--hanji); }
+.pz-deduction-l-ent.pz-deduction-is-on .pz-deduction-l-ent-face { box-shadow: 0 0 0 1.5px var(--brass); }
+
+/* ───────── 움직임 줄이기 ───────── */
+.pz-deduction-rm *, .pz-deduction-rm *::before, .pz-deduction-rm *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .pz-deduction-stage *, .pz-deduction-pad *, .pz-deduction-stage *::before, .pz-deduction-pad *::after {
+    animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; transition-delay: 0s !important;
+  }
+}
+
+/* ───────── 넉넉한 조작부(큰 화면): 칸을 키우고 실행 줄은 엄지 쪽 아래에 붙인다 ───────── */
+.pz-deduction-bar { margin-top: auto; }
+.pz-deduction-roomy .pz-deduction-bar { height: 54px; }
+.pz-deduction-roomy .pz-deduction-tray { height: 68px; }
+.pz-deduction-roomy .pz-deduction-chip-thumb { width: 44px; height: 44px; }
+.pz-deduction-roomy .pz-deduction-l-ent { height: 56px; }
+.pz-deduction-roomy .pz-deduction-l-ent-face { width: 40px; height: 40px; }
+.pz-deduction-roomy .pz-deduction-l-ents { gap: 8px; margin-bottom: 6px; }
+.pz-deduction-roomy .pz-deduction-stmt { min-height: 52px; }
+.pz-deduction-roomy .pz-deduction-g-bar { height: 54px; }

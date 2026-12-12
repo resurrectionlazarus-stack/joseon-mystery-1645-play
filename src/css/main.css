@@ -1,0 +1,835 @@
+/* 엔진 UI — 9:16 세로 프레임, 상단 40% 무대 / 하단 60% 패널. 색은 tokens.css 의 변수만 쓴다. */
+
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: #000; overflow: hidden; overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+body {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  font-family: var(--font-serif); color: var(--hanji);
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family: var(--font-serif); line-height: 1.8; }
+
+#app {
+  position: fixed; top: 0; left: 0; right: 0; margin: 0 auto;
+  width: 100vw; height: 100vh;
+  width: min(100vw, calc(100dvh * 9 / 16)); height: 100dvh;
+  background: var(--ink); color: var(--hanji); overflow: hidden;
+  display: flex; flex-direction: column;
+  font-family: var(--font-serif); font-size: var(--text-body); line-height: 1.75;
+  word-break: keep-all; overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+#app *, #app *::before, #app *::after { box-sizing: border-box; }
+#app button {
+  font-family: var(--font-serif); color: inherit; margin: 0;
+  -webkit-appearance: none; appearance: none; touch-action: manipulation; cursor: pointer;
+  -webkit-user-select: none; user-select: none;
+}
+#app button:focus { outline: none; }
+#app button:focus-visible { outline: 1px solid var(--brass); outline-offset: 2px; }
+
+/* ── 무대(상단 40%) ───────────────────────────────────────────────────────── */
+.j-stage { position: relative; flex: 0 0 40%; min-height: 0; overflow: hidden; background: var(--ink-2); }
+.j-stage-inner { position: absolute; top: 0; left: 0; right: 0; bottom: 0; transition: opacity 0.5s var(--ease); }
+.j-stage-inner::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 26%; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(10, 10, 12, 0), var(--ink)); opacity: 0.9;
+}
+.j-bg { position: absolute; top: 0; left: 0; right: 0; bottom: 0; opacity: 0; transition: opacity 0.7s var(--ease); }
+.j-bg.on { opacity: 1; }
+.j-bg.j-snap { transition: none; }
+.j-bg svg, .j-show-card svg, .j-bust svg, .j-chest-thumb svg, .j-zoom-art svg, .j-title-clock svg, .j-pzs-clue-art svg { display: block; width: 100%; height: 100%; }
+.j-shade { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--ink); opacity: 0; transition: opacity 0.5s var(--ease); pointer-events: none; }
+
+.j-show {
+  position: absolute; left: 0; right: 0; top: calc(var(--safe-top) + 10px); bottom: 14px; z-index: 2;
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+  opacity: 0; transform: translateY(10px) scale(0.98);
+  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
+}
+.j-show.on { opacity: 1; transform: translateY(0) scale(1); }
+.j-show-card {
+  height: 100%; aspect-ratio: 1 / 1; max-width: 88%; overflow: hidden; border-radius: 3px;
+  border: 1px solid var(--brass-dim); background: var(--ink-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+.j-show-por { align-items: flex-end; bottom: 0; }
+.j-show-por .j-show-card { border: 0; background: none; box-shadow: none; height: 94%; }
+.j-show.on.j-yield { opacity: 0; transform: translateY(6px) scale(0.98); }
+
+.j-bust {
+  position: absolute; left: 2%; bottom: 0; height: 74%; aspect-ratio: 1 / 1; z-index: 3; pointer-events: none;
+  opacity: 0; transform: translateY(12px); transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
+}
+.j-bust.on { opacity: 1; transform: translateY(0); }
+
+/* 사료 카드 · 엔딩 카드 */
+.j-record {
+  position: absolute; left: 14px; right: 14px; top: calc(var(--safe-top) + 10px); bottom: 12px; z-index: 4;
+  opacity: 0; transform: translateY(12px) rotate(-0.5deg); pointer-events: none;
+  transition: opacity 0.5s var(--ease), transform 0.5s var(--ease-out);
+}
+.j-record.on { opacity: 1; transform: translateY(0) rotate(0deg); pointer-events: auto; }
+.j-record-sheet {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden;
+  display: flex; flex-direction: column; gap: 0.5em; padding: 0.95em 1.15em;
+  color: var(--ink); background: var(--hanji); border-radius: 2px;
+  background-image: linear-gradient(105deg, rgba(138, 106, 56, 0.1), rgba(138, 106, 56, 0) 42%, rgba(138, 106, 56, 0.14));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(138, 106, 56, 0.35);
+  line-height: 1.62;
+}
+/* 납품된 종이 그림(판본 · 필사본)이 있으면 단색 한지 대신 깐다. 가장자리 테두리 안쪽으로 글을 들인다. */
+.j-record-sheet.j-record-paper { background-color: var(--hanji); background-size: cover; background-position: center; padding: 1.5em 1.7em; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+.j-record-sheet > :first-child { margin-top: auto; }
+.j-record-sheet > :last-child { margin-bottom: auto; }
+.j-record-source { color: var(--vermilion); font-size: 0.78em; letter-spacing: 0.04em; line-height: 1.4; }
+.j-record-original { font-family: var(--font-hanja); font-size: 1.28em; letter-spacing: 0.24em; line-height: 1.5; color: var(--ink); }
+.j-record-text p { margin: 0; }
+.j-record-text p + p { margin-top: 0.4em; }
+.j-record-note {
+  align-self: flex-end; font-size: 0.7em; line-height: 1.5; letter-spacing: 0.08em;
+  color: var(--vermilion); border: 1px solid var(--vermilion); padding: 0.05em 0.55em; border-radius: 2px;
+}
+.j-record-title { font-size: 1.36em; line-height: 1.35; text-align: center; letter-spacing: 0.06em; color: var(--ink); }
+.j-record-rule { width: 2.4em; height: 1px; background: var(--vermilion); align-self: center; }
+.j-record-ending .j-record-sheet { text-align: center; }
+.j-record-ending .j-record-note { align-self: center; }
+.j-record .j-gloss { color: inherit; border-bottom-color: var(--vermilion); }
+
+.j-titleart { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; }
+.j-title-glow {
+  position: absolute; left: 50%; top: 54%; width: 120%; aspect-ratio: 1 / 1; margin: -60% 0 0 -60%;
+  background: radial-gradient(closest-side, rgba(212, 163, 89, 0.34), rgba(212, 163, 89, 0.08) 55%, rgba(212, 163, 89, 0) 72%);
+}
+.j-title-clock { position: absolute; left: 50%; top: calc(var(--safe-top) + 6%); bottom: 4%; aspect-ratio: 1 / 1; transform: translateX(-50%); }
+
+.j-pzwrap { position: absolute; left: 0; right: 0; bottom: 0; top: var(--safe-top); display: none; z-index: 5; }
+.j-pzstage { position: relative; width: 100%; height: 100%; }
+.j-patrol { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 6; pointer-events: none; }
+.j-say {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 30; min-height: 28px; padding: 6px 10px;
+  font-size: var(--text-small); line-height: 1.5; color: var(--hanji); background: rgba(10, 10, 12, 0.84);
+  border-left: 2px solid var(--brass); opacity: 0; transition: opacity 0.3s var(--ease); pointer-events: none;
+}
+.j-say.on { opacity: 1; }
+/* 등 뒤의 기척: 무대 가장자리를 스치고 지나가는 등롱 빛 */
+.j-pz-dread {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 46%; z-index: 20; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, rgba(212, 163, 89, 0) 0%, rgba(212, 163, 89, 0.22) 45%, rgba(232, 180, 100, 0.34) 55%, rgba(212, 163, 89, 0) 100%);
+  mix-blend-mode: screen; animation: j-pz-dread 3.6s ease-in-out both;
+}
+.j-pz-dread::after {
+  content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 60px rgba(4, 4, 6, 0.7);
+}
+@keyframes j-pz-dread {
+  0% { opacity: 0; transform: translateX(-60%); }
+  25% { opacity: 1; }
+  70% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateX(230%); }
+}
+.j-pz-dread.j-calm { animation-name: j-pz-dread-calm; transform: translateX(60%); }
+@keyframes j-pz-dread-calm { 0%, 100% { opacity: 0; } 40% { opacity: 0.8; } }
+
+/* ── 패널(하단 60%) ───────────────────────────────────────────────────────── */
+.j-panel {
+  position: relative; flex: 1 1 60%; min-height: 0; display: flex; flex-direction: column;
+  background: var(--ink); border-top: 1px solid var(--brass-faint);
+}
+.j-story {
+  position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px;
+  padding: 18px 22px 12px; transition: opacity 0.5s var(--ease);
+}
+.j-story.j-fade { opacity: 0; }
+.j-textbox { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+.j-has-list .j-textbox { flex: 0 0 auto; max-height: 42%; }
+/* 화자 이름표 — 굵게 · 인물마다 제 빛. 대사 몸은 칠하지 않는다(오래 읽기 어렵다). 주홍은 '의심'의 색이라 쓰지 않는다. */
+.j-speaker {
+  display: none; margin: 0 0 4px; color: var(--who, var(--brass));
+  font-family: var(--font-body); font-weight: 700; font-size: 15px; line-height: 1.4; letter-spacing: 0.04em;
+}
+.j-speaker.on { display: block; }
+.j-speaker.on::after { content: ''; display: block; width: 14px; height: 2px; margin-top: 4px; background: currentColor; opacity: 0.5; }
+.j-speaker.j-same { display: none; }
+.j-text { margin: 0; font-size: var(--text-body); line-height: 1.75; color: var(--hanji); }
+/* 앞 박자 자취 — 방금 읽은 박자가 읽던 모양 그대로(글자 크기 · 줄바꿈 · 이름표) 지금 박자 위에 흐리게 남는다(story.js trail).
+   간격은 하나: 박자 사이 = 자취 → 지금 박자 = 14px. 박자 안(대사 → 서술)은 .5em 으로 그보다 가깝다. */
+.j-trail { display: flex; flex-direction: column; gap: 14px; }
+.j-trail:not(:empty) { margin-bottom: 14px; }
+.j-past { opacity: 0.45; transition: opacity 0.24s linear; }
+.j-past:last-child { opacity: 0.6; }
+.j-past-text { margin: 0; font-size: var(--text-body); line-height: var(--lh-body); color: var(--hanji); }
+.j-past .j-gloss { color: inherit; border-bottom-color: rgba(212, 163, 89, 0.22); }
+.j-past .j-gloss-typed > .j-ch:not(.j-br) { border-bottom-color: rgba(212, 163, 89, 0.22); }
+/* 대사 뒤 서술(박자의 after): 대사 아래 줄에 내레이션으로 */
+.j-text .j-after, .j-past-text .j-after { display: block; margin-top: 0.5em; }
+/* 문단 머리의 여는 따옴표는 왼쪽 여백 밖으로 — 상자가 내민 부호를 자르지 않게 좌우를 조금 넓힌다 */
+.j-q-open { margin-left: -0.36em; }
+.j-compact .j-trail, .j-dimtext .j-trail { display: none; }
+.j-dimtext .j-text { color: var(--hanji-dim); opacity: 0.72; }
+.j-centered { display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.j-ch { opacity: 0; transition: opacity 0.16s linear; }
+.j-ch.on { opacity: 1; }
+/* 풀이 낱말(침의 · 안채 …): 굵은 옅은 황동빛 + 가는 실선 — 본문에서 한눈에 갈리고, 누를 수 있다는 것이 보인다.
+   {{복선}}(.j-em, 굵은 황동빛 · 밑줄 없음)과는 밑줄로 갈린다. 붉은빛은 '의심'의 색이라 쓰지 않는다. */
+.j-gloss { position: relative; font-weight: 700; color: #E9C98C; border-bottom: 1px solid rgba(212, 163, 89, 0.55); padding-bottom: 2px; cursor: pointer; }
+/* 글줄 안의 낱말이라 보이는 크기는 작다. 보이지 않는 44px 터치 영역을 낱말 가운데에 덧댄다 */
+.j-gloss::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(100% + 16px); min-width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.j-gloss.open { color: var(--brass); }
+/* 타자기로 찍히는 글: 밑줄을 글자마다 그려 글자와 함께 나타나게 한다(밑줄이 글보다 먼저 보이지 않게) */
+.j-gloss.j-gloss-typed { border-bottom-color: transparent; }
+.j-gloss-typed > .j-ch:not(.j-br) { border-bottom: 1px solid rgba(212, 163, 89, 0.55); padding-bottom: 2px; }
+.j-record .j-gloss-typed > .j-ch:not(.j-br) { border-bottom-color: var(--vermilion); }
+/* {{복선}} — 풀이는 없고 살짝 굵게, 등잔 황동빛 */
+.j-em { font-weight: 700; color: var(--brass); }
+.j-caret {
+  position: absolute; right: 22px; bottom: 12px; width: 9px; height: 9px; opacity: 0; pointer-events: none;
+  border-right: 1.5px solid var(--brass); border-bottom: 1.5px solid var(--brass); transform: rotate(45deg);
+}
+.j-extra { flex: 0 0 auto; }
+.j-extra:empty { display: none; }
+.j-solo .j-textbox { display: none; }
+
+.j-list {
+  flex: 0 1 auto; min-height: 0; margin-top: auto; display: flex; flex-direction: column; gap: 8px;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  scrollbar-width: none; padding: 2px 0;
+}
+.j-list::-webkit-scrollbar { display: none; }
+.j-list:empty { display: none; }
+.j-list-grid { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+.j-list-grid .j-exit { grid-column: 1 / -1; }
+
+.j-choice, .j-btn {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 48px; padding: 9px 14px; text-align: left;
+  font-size: calc(var(--text-body) - 1px); line-height: 1.45; color: var(--hanji);
+  background: var(--ink-2); border: 1px solid var(--brass-dim); border-radius: var(--radius);
+  transition: opacity 0.2s var(--ease), transform 0.12s var(--ease);
+}
+.j-choice:active, .j-btn:active, .j-act:active, .j-chest-cell:active, .j-book-row:active { transform: scale(0.985); opacity: 0.8; }
+.j-choice-label { flex: 1 1 auto; min-width: 0; }
+.j-list-grid .j-choice { padding: 8px 10px; font-size: var(--text-small); min-height: 46px; }
+.j-visited { border-color: var(--hanji-faint); }
+.j-visited .j-choice-label { opacity: 0.5; }
+.j-check { flex: 0 0 auto; color: var(--brass); font-size: 0.9em; }
+.j-exit { border-color: var(--brass); color: var(--brass); justify-content: center; text-align: center; }
+.j-primary { border-color: var(--brass); color: var(--brass); background: var(--brass-faint); justify-content: center; text-align: center; }
+.j-quiet { border-color: var(--hanji-faint); color: var(--hanji-dim); background: transparent; justify-content: center; text-align: center; }
+.j-wrong { opacity: 0.4; border-color: var(--vermilion); }
+.j-btn { justify-content: center; text-align: center; }
+
+.j-note {
+  position: absolute; left: 16px; right: 16px; bottom: calc(78px + var(--safe-bottom)); z-index: 8;
+  padding: 7px 12px; font-size: var(--text-small); line-height: 1.5; color: var(--hanji);
+  background: rgba(19, 19, 22, 0.94); border-left: 2px solid var(--brass-dim);
+  opacity: 0; transform: translateY(4px); pointer-events: none;
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.j-note.on { opacity: 1; transform: translateY(0); }
+
+.j-dawn { position: absolute; left: 0; right: 0; top: -1px; height: 3px; z-index: 9; background: var(--teal-light); opacity: 0; transition: opacity 0.4s var(--ease); pointer-events: none; }
+.j-dawn.on { opacity: 1; }
+.j-dawn-gold { position: absolute; top: 0; left: 0; right: 0; bottom: 0; opacity: 0; background: linear-gradient(90deg, var(--brass-dim), var(--hanji), var(--brass)); }
+
+.j-cluegain { padding: 2px 0 4px; }
+.j-cluegain-tag { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.2em; line-height: 1.4; }
+.j-cluegain-name { margin-top: 6px; font-size: var(--text-title); line-height: 1.35; color: var(--hanji); }
+.j-cluegain-short { margin: 8px 0 0; font-size: var(--text-body); line-height: 1.65; color: var(--hanji-dim); }
+.j-endinfo { text-align: center; padding: 4px 0; }
+.j-endinfo-act { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.2em; }
+.j-endinfo-sum { margin: 8px 0 0; color: var(--hanji-dim); font-size: var(--text-body); line-height: 1.65; }
+
+/* 도크: 궤짝 · 등잔 · 수첩 — 테두리 없는 나무 선반. 위에 양 끝이 어둠으로 흐려지는 황동 실선 하나 */
+.j-dock {
+  position: relative; z-index: 3; flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 6px;
+  height: calc(62px + var(--safe-bottom)); padding: 0 22px calc(5px + var(--safe-bottom));
+  background: linear-gradient(180deg, rgba(212, 163, 89, 0.045), rgba(212, 163, 89, 0) 46%), var(--ink);
+}
+.j-dock::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(212, 163, 89, 0) 0%, rgba(212, 163, 89, 0.22) 18%, rgba(212, 163, 89, 0.62) 50%, rgba(212, 163, 89, 0.22) 82%, rgba(212, 163, 89, 0) 100%);
+}
+.j-dock-btn {
+  position: relative; flex: 1 1 0; min-width: 44px; min-height: 52px; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+  background: none; border: 0; border-radius: 0; color: var(--brass); white-space: nowrap;
+  transition: opacity 0.4s var(--ease), transform 0.12s var(--ease);
+}
+.j-dock-chest, .j-dock-book { opacity: 0.66; }
+.j-dock-ico { display: block; width: 31px; height: 31px; }
+.j-dock-art { display: block; width: 100%; height: 100%; }
+.j-dicon { display: block; width: 100%; height: 100%; overflow: visible; }
+.j-dock-label {
+  font-family: var(--font-title); font-size: 11px; line-height: 1; letter-spacing: 0.32em; text-indent: 0.32em;
+  color: var(--hanji-dim);
+}
+/* 가운데 등잔: 얕은 놋그릇 같은 둥근 황동 받침 — 도크 선 위로 조금 솟는다 */
+.j-dock-lamp { flex: 1.3 1 0; margin-top: -10px; }
+.j-dock-lamp .j-dock-label { color: var(--brass); }
+.j-medal {
+  position: relative; display: block; width: 52px; height: 52px; border-radius: 50%;
+  background: radial-gradient(circle at 42% 34%, #24221f 0%, #141316 58%, #0c0c0e 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(212, 163, 89, 0.9), inset 0 0 0 3px #0A0A0C, inset 0 0 0 4px rgba(138, 106, 56, 0.55), 0 3px 8px rgba(0, 0, 0, 0.7);
+  transition: transform 0.14s var(--ease), box-shadow 0.4s var(--ease);
+}
+.j-medal .j-dock-art { position: absolute; left: 5px; top: 4px; width: 42px; height: 42px; transition: opacity 0.5s var(--ease); }
+.j-medal-halo {
+  position: absolute; left: -26px; top: -30px; right: -26px; bottom: -22px; border-radius: 50%; pointer-events: none; z-index: -1;
+  background: radial-gradient(circle at 50% 46%, rgba(232, 190, 120, 0.34) 0%, rgba(212, 163, 89, 0.16) 34%, rgba(212, 163, 89, 0) 66%);
+  transition: opacity 0.5s var(--ease);
+}
+.j-medal-press { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(10, 10, 12, 0) 40%, rgba(10, 10, 12, 0.85) 100%); transition: opacity 0.12s var(--ease); }
+.j-flame { transform-box: fill-box; transform-origin: 50% 100%; transition: opacity 0.3s var(--ease); }
+.j-ember, .j-smoke { opacity: 0; transition: opacity 0.4s var(--ease); }
+.j-smoke { transform-box: fill-box; transform-origin: 50% 100%; }
+.j-lamp-ring { position: absolute; top: -5px; left: -5px; right: -5px; bottom: -5px; border: 1.5px solid var(--brass); border-radius: 50%; opacity: 0; pointer-events: none; }
+
+/* 처음 화면 */
+.j-titlepanel { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding: 4px 24px calc(18px + var(--safe-bottom)); }
+.j-title-head { text-align: center; margin: auto 0; padding-bottom: 6px; }
+.j-title-small { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.42em; padding-left: 0.42em; line-height: 1.6; }
+.j-title-large { margin: 4px 0 0; font-weight: 600; font-size: clamp(25px, 7.6vw, 34px); line-height: 1.3; letter-spacing: 0.02em; color: var(--hanji); }
+.j-title-flavour { margin: 12px auto 0; max-width: 21em; text-wrap: balance; color: var(--hanji-dim); font-size: var(--text-small); line-height: 1.7; }
+.j-title-menu { flex: 0 0 auto; display: flex; flex-direction: column; gap: 9px; }
+.j-title-note { flex: 0 0 auto; margin: 12px 0 0; text-align: center; font-family: var(--font-ui); font-size: 12px; line-height: 1.5; color: var(--hanji-dim); opacity: 0.72; }
+.j-acts-head { text-align: center; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.3em; padding: 2px 0 8px; }
+.j-acts-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; scrollbar-width: none; touch-action: pan-y; overscroll-behavior: contain; }
+.j-acts-list::-webkit-scrollbar { display: none; }
+.j-act {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 5px 12px; text-align: left;
+  background: var(--ink-2); border: 1px solid var(--brass-dim); border-radius: var(--radius); color: var(--hanji);
+  transition: opacity 0.2s var(--ease), transform 0.12s var(--ease);
+}
+.j-act-num { flex: 0 0 auto; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.08em; }
+.j-act-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.j-act-title { font-size: calc(var(--text-body) - 1px); line-height: 1.35; }
+.j-act-sub { font-size: 11px; line-height: 1.35; color: var(--hanji-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.j-act-min { flex: 0 0 auto; font-size: 11px; color: var(--hanji-dim); }
+.j-act.j-locked { border-color: var(--hanji-faint); }
+.j-act.j-locked .j-act-num, .j-act.j-locked .j-act-title { color: var(--hanji-dim); opacity: 0.6; }
+.j-acts-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding-top: 8px; }
+.j-acts-foot .j-btn { flex: 1 1 auto; min-height: 44px; }
+.j-acts-endings { flex: 0 0 auto; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.08em; }
+
+/* 퍼즐 셸: 머리줄 48px + pad */
+.j-pz { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding-bottom: var(--safe-bottom); }
+.j-pzhead { position: relative; flex: 0 0 48px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hanji-faint); }
+.j-pztitle { flex: 0 0 auto; max-width: 42%; color: var(--brass); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.04em; }
+#app .j-pzgoal {
+  flex: 1 1 auto; min-width: 0; height: 46px; padding: 0; text-align: left; background: none; border: 0;
+  color: var(--hanji-dim); font-size: var(--text-small); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#app .j-pzgoal.j-open {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 25; height: auto; min-height: 48px; padding: 13px 14px;
+  white-space: normal; color: var(--hanji); background: var(--ink-3); border-bottom: 1px solid var(--brass-dim);
+}
+#app .j-pzhint {
+  flex: 0 0 auto; min-width: 58px; height: 44px; padding: 0 12px; background: transparent;
+  border: 1px solid var(--brass-dim); border-radius: var(--radius); color: var(--brass); font-size: var(--text-small); letter-spacing: 0.1em;
+}
+.j-padwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.j-pad { position: relative; width: 100%; height: 100%; }
+.j-pzsheet { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; display: none; align-items: flex-end; background: rgba(10, 10, 12, 0.74); }
+.j-pzsheet.on { display: flex; }
+.j-pzs {
+  width: 100%; max-height: 100%; display: flex; flex-direction: column; padding: 14px 18px 12px;
+  background: var(--ink-2); border-top: 1px solid var(--brass-dim); border-radius: 14px 14px 0 0;
+  opacity: 0; transform: translateY(22px); transition: opacity 0.3s var(--ease), transform 0.3s var(--ease-out);
+}
+.j-pzs.on { opacity: 1; transform: translateY(0); }
+.j-pzs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; }
+.j-pzs-body::-webkit-scrollbar { display: none; }
+.j-pzs-actions { position: relative; flex: 0 0 auto; display: flex; justify-content: flex-end; min-height: 18px; padding-top: 10px; }
+.j-pzs-actions:empty { display: none; }
+.j-pzs-actions .j-caret { right: 4px; bottom: 6px; }
+.j-pzs-beat { margin: 0; font-size: var(--text-body); line-height: 1.7; color: var(--hanji); }
+.j-pzs-beat + .j-pzs-beat { margin-top: 0.55em; }
+.j-pzs-speaker { display: block; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.16em; margin-bottom: 2px; }
+.j-pzs-solved { min-height: 42%; }
+.j-pzs-prompt { margin: 0 0 10px; font-size: var(--text-body); line-height: 1.6; color: var(--hanji); }
+.j-pzs-options { display: flex; flex-direction: column; gap: 7px; }
+.j-pzs-options:empty { display: none; }
+.j-pzs-options .j-choice { min-height: 44px; padding: 7px 12px; font-size: var(--text-small); }
+.j-pzs-reply { margin: 0; font-size: var(--text-small); line-height: 1.6; color: var(--hanji-dim); opacity: 0; transition: opacity 0.3s var(--ease); }
+.j-pzs-reply:empty { display: none; }
+.j-pzs-reply.on { opacity: 1; margin-top: 10px; }
+.j-pzs-reply.j-right { color: var(--hanji); font-size: var(--text-body); margin-top: 2px; }
+.j-pzs-clue { display: flex; align-items: center; gap: 14px; }
+.j-pzs-clue-art { flex: 0 0 auto; width: 30%; max-width: 120px; aspect-ratio: 1 / 1; border: 1px solid var(--brass-dim); border-radius: 3px; overflow: hidden; }
+.j-pzs-clue-text { flex: 1 1 auto; min-width: 0; }
+.j-pzs-clue .j-cluegain-name { font-size: calc(var(--text-body) + 2px); }
+.j-pzs-clue .j-cluegain-short { font-size: var(--text-small); margin-top: 4px; }
+
+/* ── 시트(패널 높이 안에서만) ─────────────────────────────────────────────── */
+.j-veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 35; background: var(--ink); opacity: 0; pointer-events: none; }
+.j-sheets { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 40; pointer-events: none; overflow: hidden; }
+.j-sheets.on { pointer-events: auto; }
+.j-scrim { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--ink); opacity: 0; transition: opacity 0.3s var(--ease); }
+.j-scrim.on { opacity: 0.62; }
+.j-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 60%; display: flex; flex-direction: column;
+  padding-bottom: var(--safe-bottom); background: var(--ink-2); border-top: 1px solid var(--brass-dim); border-radius: 14px 14px 0 0;
+  transform: translateY(103%); transition: transform 0.32s var(--ease-out);
+}
+.j-sheet.on { transform: translateY(0); }
+.j-sheet-chest, .j-sheet-log { height: 60%; }
+.j-sheet-head { flex: 0 0 auto; padding: 13px 18px 7px; }
+.j-sheet-title { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.24em; line-height: 1.4; }
+.j-sheet-title:empty { display: none; }
+.j-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 18px 6px; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.j-sheet-body::-webkit-scrollbar { display: none; }
+.j-sheet-foot { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px 18px 12px; }
+.j-sheet-foot:empty { display: none; }
+.j-sheet-foot .j-btn { flex: 1 1 0; min-height: 46px; }
+.j-sheet-confirm .j-sheet-foot { flex-direction: column; }
+.j-sheet-confirm .j-sheet-foot .j-btn { flex: 0 0 auto; }
+.j-confirm-text, .j-empty { margin: 4px 0 8px; font-size: var(--text-body); line-height: 1.7; color: var(--hanji); }
+.j-empty { color: var(--hanji-dim); padding: 18px 0; text-align: center; }
+
+.j-chest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; padding-bottom: 6px; }
+#app .j-chest-cell { display: flex; flex-direction: column; gap: 5px; min-height: 44px; padding: 0; background: none; border: 0; text-align: center; transition: opacity 0.2s var(--ease), transform 0.12s var(--ease); }
+.j-chest-thumb { display: block; width: 100%; aspect-ratio: 1 / 1; border: 1px solid var(--brass-dim); border-radius: 3px; overflow: hidden; background: var(--ink); }
+.j-chest-name { display: block; font-size: 11.5px; line-height: 1.35; color: var(--hanji); }
+.j-zoom { position: relative; height: clamp(136px, 26vh, 240px); overflow: hidden; border: 1px solid var(--brass-dim); border-radius: 3px; background: var(--ink); touch-action: none; }
+.j-zoom-art { position: absolute; top: 0; left: 0; right: 0; bottom: 0; transition: transform 0.25s var(--ease); }
+.j-zoom-art.j-dragging { transition: none; }
+.j-zoom-hint { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; font-size: 10.5px; line-height: 1.6; color: var(--hanji-dim); background: rgba(10, 10, 12, 0.72); pointer-events: none; }
+.j-clue-text { padding: 10px 0 4px; }
+.j-clue-short { margin: 0 0 6px; color: var(--brass); font-size: var(--text-small); line-height: 1.6; }
+.j-clue-detail { margin: 0 0 6px; color: var(--hanji); font-size: calc(var(--text-body) - 1px); line-height: 1.7; }
+
+#app .j-book-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 0 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--hanji-faint); color: var(--hanji); font-size: var(--text-body); text-align: left;
+  transition: opacity 0.2s var(--ease), transform 0.12s var(--ease);
+}
+.j-book-value { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.08em; }
+.j-book-tip { margin: 14px 4px 0; font-size: 12.5px; line-height: 1.7; color: var(--hanji-dim); }
+.j-btn-stack { flex-direction: column; gap: 0; }
+.j-btn-sub { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; opacity: 0.75; }
+.j-credit { margin: 12px 0 2px; font-size: 11px; line-height: 1.6; color: var(--hanji-dim); text-align: center; opacity: 0.8; }
+.j-log-row { padding: 7px 0; border-bottom: 1px solid var(--hanji-faint); }
+.j-log-who { color: var(--brass); font-size: 11.5px; letter-spacing: 0.12em; line-height: 1.5; }
+.j-log-text { margin: 0; font-size: var(--text-small); line-height: 1.65; color: var(--hanji); }
+.j-log-n .j-log-text { color: var(--hanji-dim); }
+.j-log-c .j-log-text { color: var(--brass); }
+.j-log-c .j-log-text::before { content: '— '; }
+.j-log-r .j-log-who { color: var(--vermilion-bright); }
+.j-log-k .j-log-text { color: var(--brass); letter-spacing: 0.04em; }
+.j-hint-row { padding: 4px 0 8px; }
+.j-hint-text { margin: 0; font-size: var(--text-small); line-height: 1.65; color: var(--hanji); }
+.j-hint-text:empty { display: none; }
+.j-hint-row.j-shown .j-hint-text { padding: 9px 4px 2px 12px; border-left: 2px solid var(--brass-dim); margin-top: 8px; }
+
+/* 풀이 말풍선 */
+.j-pop {
+  position: absolute; left: 0; top: 0; z-index: 60; width: max-content; max-width: min(284px, calc(100% - 20px));
+  padding: 9px 12px 10px; background: var(--ink-3); border: 1px solid var(--brass-dim); border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); opacity: 0; pointer-events: none; transition: opacity 0.18s var(--ease);
+}
+.j-pop.on { opacity: 1; }
+.j-pop-term { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.1em; line-height: 1.4; }
+.j-pop-body { margin-top: 3px; color: var(--hanji); font-size: 14.5px; line-height: 1.7; }
+
+/* ── 모드별 배치 ──────────────────────────────────────────────────────────── */
+#app[data-mode="title"] .j-story, #app[data-mode="title"] .j-dock, #app[data-mode="title"] .j-note { display: none; }
+#app[data-mode="title"] .j-titlepanel { display: flex; }
+#app[data-mode="title"] .j-stage-inner::after { height: 40%; }
+#app[data-mode="puzzle"] .j-story, #app[data-mode="puzzle"] .j-dock, #app[data-mode="puzzle"] .j-note { display: none; }
+#app[data-mode="puzzle"] .j-pz { display: flex; }
+#app.j-pz-live .j-pzwrap { display: block; }
+#app.j-pz-live .j-stage-inner { opacity: 0; }
+#app[data-mode="ending"] .j-dock, #app[data-mode="ending"] .j-note { display: none; }
+#app[data-mode="ending"] .j-story { padding-bottom: calc(16px + var(--safe-bottom)); }
+#app[data-mode="ending"] .j-has-list .j-textbox { max-height: 0; }
+
+/* 낮은 화면(iPhone SE 1세대 등) */
+@media (max-height: 600px) {
+  .j-story { padding: 14px 18px 10px; gap: 8px; }
+  .j-choice, .j-btn { min-height: 46px; padding: 7px 12px; }
+  .j-title-menu { gap: 7px; }
+  .j-title-flavour { margin-top: 8px; }
+  .j-title-note { margin-top: 8px; }
+  .j-titlepanel { padding: 2px 20px calc(12px + var(--safe-bottom)); }
+  .j-cluegain-name { font-size: calc(var(--text-body) + 3px); }
+  .j-pzs { padding: 10px 14px 8px; }
+  .j-pzs-prompt { margin-bottom: 7px; line-height: 1.5; }
+  .j-pzs-options { gap: 5px; }
+  .j-pzs-options .j-choice { padding: 5px 11px; line-height: 1.35; }
+  .j-pzs-actions { padding-top: 7px; }
+  .j-pzs-reply.on { margin-top: 7px; }
+  #app .j-book-row { min-height: 44px; }
+  .j-sheet-head { padding: 10px 18px 5px; }
+  .j-sheet-foot { padding: 6px 18px 10px; }
+  .j-credit { margin-top: 8px; }
+}
+
+/* ── 타이포그래피 (CONTRACT §2) ──────────────────────────────────────────────
+   제목·막 머리·사료 원문 = 송명 / 본문·대화 = 고운바탕(행간 1.8, 자간 -0.02em)
+   버튼·HUD·퍼즐 안내 = 시스템 산세리프 / 라틴 글자·시계 숫자 = 코모런트 가라몬드.
+   코모런트에는 한글·한자 글리프가 없으므로 앞에 두어도 한글은 다음 글꼴로 넘어간다. */
+#app { font-family: var(--font-body); line-height: var(--lh-body); letter-spacing: var(--ls-body); }
+.j-text, .j-say, .j-textbox, .j-choice-label, .j-pzs-beat, .j-pzs-reply, .j-clue-text, .j-clue-detail,
+.j-log-text, .j-pop-body, .j-confirm-text, .j-title-flavour, .j-record-text, .j-cluegain-short, .j-clue-short {
+  font-family: var(--font-body); letter-spacing: var(--ls-body);
+}
+.j-text, .j-say, .j-pzs-beat, .j-pzs-reply, .j-clue-text, .j-log-text, .j-record-text { line-height: var(--lh-body); }
+/* 짧은 글(선택지 · 뜻 한 줄 · 시트)은 줄 길이를 고르게, 여러 줄 풀이는 끝줄에 낱말 하나가 홀로 남지 않게(지원하는 브라우저에서) */
+.j-choice-label, .j-choice-hint, .j-cluegain-short, .j-endinfo-sum, .j-confirm-text, .j-pzs-prompt, .j-list-head { text-wrap: balance; }
+.j-pop-body, .j-clue-detail, .j-clue-text, .j-log-text, .j-record-text, .j-pzs-beat, .j-pzs-reply { text-wrap: pretty; }
+.j-title-large, .j-title-small, .j-record-title, .j-act-num, .j-act-title, .j-endinfo-act, .j-pzs-speaker,
+.j-record-source, .j-cluegain-name, .j-chest-name, .j-pop-term {
+  font-family: var(--font-title); letter-spacing: 0.02em;
+}
+.j-record-original { font-family: var(--font-latin), var(--font-hanja); }
+#app button, .j-btn, .j-dock, .j-dock-btn, .j-pztitle, .j-pzhead, .j-pzs-prompt, .j-hint-text, .j-sheet-title,
+.j-acts-endings, .j-cluegain-tag, .j-credit, .j-note, .j-empty, .j-endinfo-sum, .j-book-value, .j-act-sub {
+  font-family: var(--font-ui); letter-spacing: 0;
+}
+#app .j-choice, #app .j-choice-label { font-family: var(--font-body); letter-spacing: var(--ls-body); }
+.j-lat { font-family: var(--font-latin), var(--font-body); font-size: 1.08em; letter-spacing: 0.04em; }
+.j-title-clock text, .j-latin, .pz-optics-plate-line, .pz-optics-face-line, .pz-dial-read-label, .pz-dial-ref-count,
+.pz-optics-ctl-num, .pz-scale-pill-num { font-family: var(--font-latin), var(--font-hanja); }
+/* 퍼즐 판의 안내·버튼은 산세리프, 판 위의 글(사초·쪽지·문장)은 바탕 */
+.pz-scale-prompt, .pz-loupe-caption-hint, .pz-candle-tip, .pz-candle-tip-ln, .pz-deduction-g-legend-tip,
+.pz-deduction-btn, .pz-scale-btn, .pz-scale-btn-text, .pz-optics-ctl-label, .pz-optics-prog-label, .pz-dial-chip-label,
+.pz-loupe-caption-label, .pz-loupe-tag-label, .pz-scale-pan-label, .pz-scale-sample-label, .pz-scale-weight-label,
+.pz-deduction-c-cover-hint, .pz-candle-count, .pz-candle-read {
+  font-family: var(--font-ui); letter-spacing: 0;
+}
+.pz-deduction-c-line, .pz-deduction-is-line, .pz-dial-card-line, .pz-optics-card-line, .pz-scale-history-line {
+  font-family: var(--font-body); letter-spacing: var(--ls-body); line-height: 1.75;
+}
+.j-title-small { font-family: var(--font-latin), var(--font-title); font-size: calc(var(--text-small) + 3px); letter-spacing: 0.5em; padding-left: 0.5em; }
+.j-title-large { font-family: var(--font-title); font-weight: 400; letter-spacing: 0.06em; }
+/* 인물과 물건 카드가 함께 뜰 때: 카드를 오른쪽으로 비켜 세우고 줄여서, 인물이 카드의 캡션을 가리지 않게 한다 */
+.j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) { justify-content: flex-end; padding-right: 3%; }
+.j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) .j-show-card { height: 80%; align-self: flex-start; margin-top: 2%; }
+.j-stage-inner:has(.j-show.on:not(.j-show-por)) .j-bust { height: 64%; left: 0; }
+
+/* ── 6초 결단 ── */
+.j-quick { position: absolute; left: 0; right: 0; top: -2px; height: 6px; z-index: 10; opacity: 0; transition: opacity 0.2s var(--ease); pointer-events: none; }
+.j-quick.on { opacity: 1; }
+/* 6초 결단 동안 선택지 테두리가 심장처럼 뛴다(transform · opacity 만) */
+.j-app.j-quickon .j-list .j-choice { animation: j-quick-beat 0.9s var(--ease) infinite; border-color: rgba(212, 163, 89, 0.95); }
+@keyframes j-quick-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.025); } 24% { transform: scale(1); } 36% { transform: scale(1.015); } }
+
+/* ── 선택지의 뜻 한 줄 · 누가 보는 손(눈 표시) · 뒤질 틈 ── */
+.j-choice-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.j-choice-hint { font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; font-size: 13px; line-height: 1.45; letter-spacing: 0; color: var(--hanji-dim); }
+.j-visited .j-choice-hint { opacity: 0.5; }
+.j-list-head { grid-column: 1 / -1; padding: 0 2px 2px; font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; font-size: 12px; letter-spacing: 0.06em; color: #e9b4a6; }
+
+/* ════ 의심 — 「먹과 낙관」: 한지 띠 위의 붓 원 셋. 누가 보면 그 원 위에 주홍 낙관(見)이 찍힌다. ════
+   애니메이션은 transform · opacity 만. 색이 바뀌어야 하는 곳은 두 겹을 포개 opacity 로 바꿔 낀다.
+   낙관 · 붓 원은 src/engine/seal.js 의 고정 경로(필터 없음). 화면 규칙은 docs/CONTRACT.md '의심(눈)과 들킴'. */
+
+:root {
+  --seal: #B3382C;            /* 인주 — 한지 위에 찍힌 빛 */
+  --seal-hot: #C4453A;        /* 인주 — 먹색 바탕 위(선택지 · 무대 아래 한 줄 · 방주) */
+  --seal-text: #E2836F;       /* 먹 위의 주홍 글자(대가 · '들킨다' · 주필 원) — #0A0A0C 7.3:1 · #131316 6.8:1 */
+  --sumi: #1F1915;            /* 한지에 스민 먹 — 묵은 한지 위 9.3:1 */
+  --paper-old: #CBBC9C;       /* 묵은 한지 — 고한지보다 한 톤 눌렀다 */
+  --seal-paper: var(--paper-old); /* 낙관의 판 자리로 비치는 바탕(놓이는 곳마다 덮어쓴다) */
+  --sus-danger: #8E2222;      /* 하나 남았을 때의 '의심' 글자 — 묵은 한지 위 4.7:1 */
+}
+
+/* ── 1. 계기: 무대 왼쪽 위, 찢어 붙인 묵은 한지 띠 ─────────────────────────── */
+.j-eyes {
+  position: absolute; top: calc(var(--safe-top) + 8px); left: 10px; z-index: 12;
+  display: flex; align-items: center; gap: 1px;
+  height: 32px; padding: 0 9px 0 12px;
+  color: var(--sumi);
+  background-color: var(--paper-old);
+  /* 닥 섬유 · 뭉게진 얼룩 · 양끝 손때 · 위아래 빛 — 모두 0KB 인라인 SVG/그라데이션(배경 그림은 한 번 그려지고 움직이지 않는다) */
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='70'%3E%3Cfilter id='f' x='0' y='0'%3E%3CfeTurbulence type='turbulence' baseFrequency='.16 .34' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .40 0 0 0 0 .31 0 0 0 0 .18 0 0 0 -3.4 .42'/%3E%3C/filter%3E%3Crect width='150' height='70' filter='url%28%23f%29'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='70'%3E%3Cfilter id='g' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='3' seed='12'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .32 0 0 0 0 .18 0 0 0 .9 -.33'/%3E%3C/filter%3E%3Crect width='160' height='70' filter='url%28%23g%29'/%3E%3C/svg%3E"),
+    linear-gradient(90deg, rgba(110, 78, 40, 0.30), rgba(110, 78, 40, 0) 14%, rgba(110, 78, 40, 0) 82%, rgba(110, 78, 40, 0.34)),
+    linear-gradient(180deg, rgba(255, 248, 230, 0.14), rgba(90, 60, 30, 0.12));
+  /* 위 · 아래는 칼로 자른 단, 양옆은 손으로 찢은 결 */
+  clip-path: polygon(0.8px 0, calc(100% - 0.3px) 0.5px, calc(100% - 2.6px) 7.7%, calc(100% - 3.5px) 15.4%, calc(100% - 0.1px) 23.1%, calc(100% - 1.2px) 30.8%, calc(100% - 3.1px) 38.5%, calc(100% - 2.2px) 46.2%, calc(100% - 3.1px) 53.8%, calc(100% - 2.5px) 61.5%, calc(100% - 0.4px) 69.2%, calc(100% - 4.1px) 76.9%, calc(100% - 1.5px) 84.6%, calc(100% - 3.1px) 92.3%, calc(100% - 1.3px) 100%, 2.6px calc(100% - 0.5px), 2.1px 92.3%, 0.6px 84.6%, 3.8px 76.9%, 2.0px 69.2%, 1.5px 61.5%, 1.1px 53.8%, 2.9px 46.2%, 2.8px 38.5%, 1.7px 30.8%, 2.3px 23.1%, 0.1px 15.4%, 0.9px 7.7%);
+  transform: rotate(-1.3deg); transform-origin: 0 50%;
+  opacity: 0; transition: opacity 0.4s var(--ease); pointer-events: none;
+}
+/* 비어 있을 때는 한 톤 가라앉아 그림과 다투지 않는다. 찰수록 앞으로 나온다 */
+.j-eyes.show { opacity: 0.8; }
+.j-eyes.show[data-k="1"] { opacity: 0.9; }
+.j-eyes.show[data-k="2"], .j-eyes.show[data-k="3"] { opacity: 1; }
+/* 칸이 찰 때(.j-hot, 1.6초) · 처음 한 번의 설명 동안(.j-lit)은 칸 수와 상관없이 가장 밝다 */
+.j-eyes.show.j-hot, .j-eyes.show.j-lit { opacity: 1; }
+.j-app:not([data-mode="story"]) .j-eyes { opacity: 0; }
+
+/* '의심' 글자: 먹 한 겹 + 짙은 주홍 한 겹을 포개 두고 opacity 로 바꿔 낀다(색 전환 애니메이션 없음) */
+.j-eyes-label {
+  display: grid; margin-right: 5px; transform: translateY(1px);
+  font-family: var(--font-title); font-size: 15px; line-height: 1; letter-spacing: 0.02em;
+}
+.j-eyes-label > span { grid-area: 1 / 1; transition: opacity 0.5s var(--ease); }
+.j-eyes-label-ink { color: var(--sumi); }
+.j-eyes-label-hot { color: var(--sus-danger); opacity: 0; }
+.j-app.j-danger .j-eyes-label-ink { opacity: 0; }
+.j-app.j-danger .j-eyes-label-hot { opacity: 1; }
+
+/* 칸 하나 = 붓 원 하나(칸마다 붓질이 다르다) + 그 위에 찍힐 낙관 svg(.j-eye-seal — 필터 없는 고정 경로라 움직여도 다시 그리지 않는다) */
+.j-eye { position: relative; flex: 0 0 auto; width: 26px; height: 26px; --rot: -7deg; }
+.j-eye[data-i="1"] { --rot: 5deg; }
+.j-eye[data-i="2"] { --rot: -3deg; }
+.j-eye-ring { position: absolute; left: 0; top: 0; width: 100%; height: 100%; fill: var(--sumi); opacity: 0.86; }
+.j-eye-seal {
+  position: absolute; display: block; left: 3.5px; top: 3.5px; width: 19px; height: 19px; color: var(--seal);
+  opacity: 0; transform: translateY(-4px) scale(1.7) rotate(calc(var(--rot) - 10deg));
+}
+.j-eye.on .j-eye-seal { opacity: 0.97; transform: rotate(var(--rot)); }
+/* 인주가 종이에 번지는 한 숨 — 찍히는 순간에만 */
+.j-eye::after {
+  content: ''; position: absolute; left: 2.5px; top: 2.5px; width: 21px; height: 21px; border-radius: 3px;
+  background: var(--seal); opacity: 0; transform: scale(0.8) rotate(var(--rot)); pointer-events: none;
+}
+
+/* 낙관이 날아오는 동안 그 칸은 아직 빈 원 */
+.j-eye.wait .j-eye-seal { opacity: 0; }
+/* 찍힌다: 높이 들렸다가 쿵 내려앉아 살짝 눌렸다가 제자리 */
+.j-eye.stamp .j-eye-seal { animation: j-seal-stamp 0.46s both; will-change: transform, opacity; }
+.j-eye.stamp.flown .j-eye-seal { animation-name: j-seal-land; }
+.j-eye.stamp::after { animation: j-seal-bleed 0.7s 0.2s forwards; }
+@keyframes j-seal-stamp {
+  0%   { opacity: 0;    transform: translateY(-6px) scale(1.95) rotate(calc(var(--rot) - 12deg)); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45); }
+  46%  { opacity: 1;    transform: translateY(0) scale(0.84) rotate(var(--rot)); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  68%  { opacity: 1;    transform: scale(1.06) rotate(var(--rot)); }
+  100% { opacity: 0.97; transform: scale(1) rotate(var(--rot)); }
+}
+/* 날아온 낙관을 이어받는 찍힘 — 첫 장면이 이미 보이는 채로 시작한다(날아온 그림자와 끊기지 않게) */
+@keyframes j-seal-land {
+  0%   { opacity: 0.75; transform: translateY(-6px) scale(1.95) rotate(calc(var(--rot) - 12deg)); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45); }
+  46%  { opacity: 1;    transform: translateY(0) scale(0.84) rotate(var(--rot)); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  68%  { opacity: 1;    transform: scale(1.06) rotate(var(--rot)); }
+  100% { opacity: 0.97; transform: scale(1) rotate(var(--rot)); }
+}
+@keyframes j-seal-bleed { 0% { opacity: 0.34; transform: scale(0.9) rotate(var(--rot)); } 100% { opacity: 0; transform: scale(1.75) rotate(var(--rot)); } }
+/* 띠 전체가 도장 받는 종이처럼 한 번 눌린다 — 낙관이 칸에 닿는 때(--thunk-delay)에 맞춘다. 밝기는 건드리지 않는다
+   (숨은 띠가 애니메이션 때문에 비치지 않게 — 밝기는 .j-hot 이 맡는다) */
+.j-eyes.thunk { animation: j-eyes-thunk 0.46s var(--thunk-delay, 0ms) both; }
+@keyframes j-eyes-thunk {
+  0%, 40% { transform: rotate(-1.3deg); }
+  50%     { transform: translateY(2px) rotate(-1.3deg) scale(0.975); }
+  100%    { transform: rotate(-1.3deg); }
+}
+
+/* 하나 남았을 때 남은 칸은 '빈 원'으로 둔다(멈춘 화면에서 셋으로 읽히지 않게).
+   낙관이 남은 원 위에 떠서 망설이는 것은 '한 칸 더 차면 들킨다' 한 줄이 떠 있는 동안만(.j-warn, view.js) */
+.j-eyes.j-warn .j-eye.next .j-eye-seal { animation: j-seal-hover 1.8s ease-in-out infinite; }
+@keyframes j-seal-hover {
+  0%, 100% { opacity: 0.08; transform: translateY(-4px) scale(1.38) rotate(calc(var(--rot) - 10deg)); }
+  50%      { opacity: 0.3;  transform: translateY(-2px) scale(1.2) rotate(calc(var(--rot) - 5deg)); }
+}
+
+/* 무대: 붉은 빛이 아니라, 계기가 있는 왼쪽 위 모서리부터 먹에 섞인 주홍이 스미고, 가장자리는 먹으로 가라앉는다(거친 가장자리) */
+.j-stage::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 11; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3CradialGradient id='r' cx='0' cy='0' r='1.15'%3E%3Cstop offset='0' stop-color='%233A0B0B' stop-opacity='.92'/%3E%3Cstop offset='.2' stop-color='%23290808' stop-opacity='.74'/%3E%3Cstop offset='.45' stop-color='%23130405' stop-opacity='.38'/%3E%3Cstop offset='.72' stop-color='%230A0A0C' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='v' cx='.5' cy='.46' r='.74'%3E%3Cstop offset='.6' stop-color='%23050506' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23050506' stop-opacity='.6'/%3E%3C/radialGradient%3E%3Cfilter id='f' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.08' numOctaves='3' seed='3'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='11' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url%28%23f%29'%3E%3Crect x='-6' y='-6' width='112' height='112' fill='url%28%23v%29'/%3E%3Crect x='-6' y='-6' width='112' height='112' fill='url%28%23r%29'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  opacity: 0; transition: opacity 0.6s var(--ease);
+}
+.j-app.j-danger[data-mode="story"] .j-stage::after { animation: j-danger-seep 3.2s var(--ease) infinite; }
+@keyframes j-danger-seep { 0%, 100% { opacity: 0.62; } 50% { opacity: 0.92; } }
+
+/* 계기가 켜져 있는 동안 물건 · 문서 카드는 바닥을 그대로 두고 0.86 배로 앉는다 — 띠가 카드 테두리에 걸리지 않는다.
+   (layout 이 아니라 transform 이라, 계기가 처음 켜지는 순간 카드가 튀지 않고 0.45초에 걸쳐 앉는다) */
+.j-show:not(.j-show-por) { transform-origin: 50% 100%; }
+.j-app.j-eyes-on[data-mode="story"] .j-show:not(.j-show-por) { transform: translateY(10px) scale(0.84); }
+.j-app.j-eyes-on[data-mode="story"] .j-show.on:not(.j-show-por) { transform: scale(0.86); }
+.j-app.j-eyes-on[data-mode="story"] .j-show.on.j-yield:not(.j-show-por) { transform: translateY(6px) scale(0.84); }
+.j-app.j-eyes-on[data-mode="story"] .j-record { top: calc(var(--safe-top) + 48px); }
+
+/* ── 2. 위험한 손: 알약 대신 작은 낙관 + 그 아래 볼 사람의 이름(그 사람의 빛) ─────── */
+.j-choice-eye {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 40px; margin-right: -4px; padding: 0; background: none; border: 0;
+}
+.j-choice-seals { display: flex; align-items: center; height: 22px; }
+.j-seal-mini { display: block; width: 21px; height: 21px; color: var(--seal-hot); --seal-paper: var(--ink-2); transform: rotate(-8deg); }
+.j-seal-mini + .j-seal-mini { margin-left: -9px; transform: translateY(2px) rotate(6deg); }
+.j-choice-who {
+  font-family: var(--font-ui); font-size: 13px; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap;
+  color: var(--who, var(--brass));
+}
+/* 뜻 한 줄 중 대가(' — ' 뒤)만 주홍: 무엇을 거는지 먼저 눈에 들어온다 */
+.j-choice-hint-cost { color: var(--seal-text); }
+/* 뒤지기 목록 머리: 깜빡이는 붉은 점 대신 가만히 있는 권점(圈點) */
+.j-list-head::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: 1px;
+  border-radius: 50%; background: none; border: 1.5px solid var(--seal-text);
+}
+
+/* ── 3. 찰 때의 한 줄: 상자 없이 무대 아래로 먹이 번지고, 그 위에 낙관 · 이름 ──────── */
+.j-say.j-say-sus {
+  left: 0; right: 0; bottom: 0; min-height: 0; padding: 36px 18px 13px 16px;
+  display: flex; align-items: center; gap: 12px;
+  /* 위 30px: 거친 먹 가장자리(번짐) / 그 아래: 불투명한 먹 — 글 밑의 카드 이름표(장미 이슬 병 …) · 그림이 비치지 않는다 */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 30' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230A0A0C' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%230A0A0C' stop-opacity='.55'/%3E%3C/linearGradient%3E%3Cfilter id='f' x='-2%25' y='-60%25' width='104%25' height='220%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .22' numOctaves='3' seed='7'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='14' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='400' height='30' fill='url%28%23l%29'/%3E%3Crect x='-10' y='15' width='420' height='26' fill='%230A0A0C' filter='url%28%23f%29'/%3E%3C/svg%3E") top / 100% 30px no-repeat,
+    linear-gradient(#0A0A0C, #0A0A0C) 0 29px / 100% calc(100% - 29px) no-repeat;
+  border-left: 0; transform: translateY(8px);
+  transition: opacity 0.3s var(--ease), transform 0.35s var(--ease-out);
+}
+.j-say.j-say-sus.on { transform: none; }
+.j-say-seal { position: relative; flex: 0 0 auto; width: 30px; height: 30px; --rot: -7deg; }
+.j-say-seal > svg { display: block; width: 100%; height: 100%; color: var(--seal-hot); --seal-paper: #0C0C0E; transform: rotate(var(--rot)); }
+.j-say-sus.on .j-say-seal > svg { animation: j-seal-stamp 0.46s both; }
+.j-say-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.j-say-main {
+  font-family: var(--font-body); font-size: 16.5px; line-height: 1.45; letter-spacing: -0.02em;
+  color: var(--hanji); word-break: keep-all;
+}
+.j-say-who { font-weight: 700; color: var(--who, var(--brass)); }
+.j-say-sub {
+  font-family: var(--font-ui); font-size: 13px; line-height: 1.45; letter-spacing: -0.01em;
+  color: var(--hanji-dim); word-break: keep-all;
+}
+.j-say-sub b { font-weight: 600; color: var(--hanji); }
+/* 의심이 걷힐 때 · 되감겨 돌아왔을 때: 낙관이 들려 나간 모습 */
+.j-say-lift .j-say-seal > svg, .j-say-sus.on.j-say-lift .j-say-seal > svg { animation: none; opacity: 0.35; transform: translateY(-3px) scale(1.15) rotate(-14deg); }
+/* 한 줄의 낙관이 계기의 칸으로 날아가는 그림자(Web Animations, transform · opacity) */
+.j-fly { position: absolute; z-index: 31; pointer-events: none; color: var(--seal-hot); --seal-paper: var(--paper-old); will-change: transform, opacity; }
+.j-fly > svg { display: block; width: 100%; height: 100%; }
+.j-app:not([data-mode="story"]) .j-fly { display: none; }
+
+/* ── 4. 처음 한 번: 화면이 어두워지고 '진짜' 계기 · 표시 붙은 손 · 심지만 등잔빛에 남는다. 옆에 방주(旁註) ── */
+.j-spot { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: auto; opacity: 0; transition: opacity 0.35s var(--ease); outline: none; }
+.j-spot.on { opacity: 1; }
+.j-spot-dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+/* 둘레를 친 붓 원 — 주필(朱筆)로 동그라미 친 자리 */
+.j-spot-ring { position: absolute; fill: var(--seal-text); opacity: 0; transform: scale(1.08) rotate(-3deg); transition: opacity 0.45s 0.3s var(--ease), transform 0.55s 0.3s var(--ease-out); }
+.j-spot.on .j-spot-ring { opacity: 0.88; transform: none; }
+.j-spot.on .j-spot-ring-mark, .j-spot.on .j-spot-ring-sec { transition-delay: 1.1s; }
+.j-spot-note { position: absolute; left: 22px; right: 22px; margin: 0; word-break: keep-all; line-break: strict; }
+.j-spot-note-q { right: 84px; }
+/* 계선(界線) — 옛 책의 줄 긋는 칸처럼 방주 왼쪽에 가는 선 하나 */
+.j-spot-note::before { content: ''; position: absolute; left: -10px; top: 6px; bottom: 6px; width: 1px; background: rgba(232, 223, 206, 0.26); }
+.j-spot-line {
+  display: block; margin: 0; font-family: var(--font-body); font-size: 17px; line-height: 1.8; letter-spacing: -0.02em;
+  color: var(--hanji); opacity: 0; transform: translateY(5px); transition: opacity 0.4s var(--ease), transform 0.45s var(--ease-out);
+}
+.j-spot-line + .j-spot-line { margin-top: 2px; }
+.j-spot-line em { font-style: normal; font-weight: 700; color: var(--seal-text); }
+.j-spot.on .j-spot-line { opacity: 1; transform: none; }
+.j-spot.on .j-spot-note-a .j-spot-line:nth-child(1) { transition-delay: 0.35s; }
+.j-spot.on .j-spot-note-a .j-spot-line:nth-child(2) { transition-delay: 0.75s; }
+.j-spot-note-b .j-spot-line, .j-spot-note-q .j-spot-line { font-size: 15.5px; line-height: 1.72; color: #D3C8B2; }
+.j-spot.on .j-spot-note-b .j-spot-line:nth-child(1) { transition-delay: 1.15s; }
+.j-spot.on .j-spot-note-b .j-spot-line:nth-child(2) { transition-delay: 1.35s; }
+.j-spot.on .j-spot-note-b .j-spot-line:nth-child(3) { transition-delay: 1.55s; }
+.j-spot.on .j-spot-note-b .j-spot-line:nth-child(4) { transition-delay: 1.75s; }
+.j-spot.on .j-spot-note-q .j-spot-line { transition-delay: 0.35s; }
+.j-spot-line .j-seal-inline {
+  display: inline-block; width: 17px; height: 17px; margin: 0 1px 0 0; vertical-align: -3px;
+  color: var(--seal-hot); --seal-paper: #0B0B0D; transform: rotate(-8deg);
+}
+.j-spot-tap {
+  margin: 12px 0 0; font-family: var(--font-ui); font-size: 12.5px; line-height: 1.4; letter-spacing: 0.02em;
+  color: var(--hanji-dim); opacity: 0; transition: opacity 0.4s var(--ease);
+}
+.j-spot.armed .j-spot-tap { opacity: 0.85; }
+/* 방주 B 가 방주 A 나 심지에 닿을 만큼 좁으면(sheets.js fitNotes) 글을 한 단 줄인다 */
+.j-spot-tight .j-spot-line { font-size: 15.5px; line-height: 1.66; }
+.j-spot-tight .j-spot-note-b .j-spot-line { font-size: 14.5px; line-height: 1.6; }
+.j-spot-tight .j-spot-tap { margin-top: 6px; }
+/* 설명 동안 비어 있는 첫 칸 위에서 낙관이 옅게 찍혔다가 들려 나간다(보여 주기 — 실제 의심은 그대로, 쉬는 모습은 늘 빈 원) */
+.j-eye.demo .j-eye-seal { animation: j-seal-demo 2.8s 0.6s infinite both; }
+@keyframes j-seal-demo {
+  0%       { opacity: 0;    transform: translateY(-6px) scale(1.95) rotate(calc(var(--rot) - 12deg)); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45); }
+  8%       { opacity: 0.55; transform: scale(0.86) rotate(var(--rot)); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  12%      { opacity: 0.55; transform: scale(1.04) rotate(var(--rot)); }
+  15%, 36% { opacity: 0.5;  transform: scale(1) rotate(var(--rot)); }
+  52%, 100% { opacity: 0;   transform: translateY(-5px) scale(1.2) rotate(calc(var(--rot) - 6deg)); }
+}
+
+/* ── 5. 6초 결단: 남은 초는 맨 숫자(코모런트), 심지는 꼰 삼베 줄 + 타는 끝의 불씨 ────────── */
+.j-quick-fuse {
+  position: absolute; top: 1.5px; bottom: 1.5px; left: 0; right: 0; transform-origin: left center;
+  background: linear-gradient(180deg, #B48A4C 0%, #8A6A38 45%, #5E4626 100%); box-shadow: none;
+}
+/* 심지와 같은 폭의 상자 — translateX(-p × 100%) 로 타는 끝을 따라간다(story.js startQuick) */
+.j-quick-ember { position: absolute; top: 0; bottom: 0; left: 0; right: 0; pointer-events: none; }
+.j-quick-ember::after {
+  content: ''; position: absolute; right: -4px; top: -1px; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle, #FFE6B0 0%, #E8A85A 38%, #9E2A2B 72%, rgba(158, 42, 43, 0) 100%);
+  animation: j-ember 0.42s ease-in-out infinite alternate;
+}
+@keyframes j-ember { from { opacity: 0.7; transform: scale(0.9); } to { opacity: 1; transform: scale(1.12); } }
+.j-quick-sec {
+  position: absolute; right: 14px; top: -44px; display: flex; align-items: center; justify-content: center;
+  min-width: 0; height: auto; padding: 0 2px; border-radius: 0; background: none; box-shadow: none; isolation: isolate;
+  font-family: var(--font-latin); font-size: 30px; font-weight: 600; line-height: 1; color: #F3E3BF;
+  font-variant-numeric: lining-nums; font-feature-settings: 'lnum' 1;
+}
+/* 그림 위에서도 읽히게 숫자 뒤에만 먹을 옅게(빛 · 테두리 없음) */
+.j-quick-sec::before {
+  content: ''; position: absolute; left: -16px; right: -16px; top: -12px; bottom: -12px; z-index: -1;
+  background: radial-gradient(closest-side, rgba(10, 10, 12, 0.82), rgba(10, 10, 12, 0));
+}
+.j-quick-sec.j-last { color: var(--seal-text); }
+.j-quick-sec.j-tick { animation: j-sec-tick 0.32s var(--ease-out) 1; }
+@keyframes j-sec-tick { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
+
+/* ── 6. 들킨 장면 끝 · 되감기 직전에만: 문짝이 맞닿고 주홍 문틈 하나만 남는다 ──────── */
+.j-shut { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 11; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--ease); }
+.j-shut-l, .j-shut-r { position: absolute; top: 0; bottom: 0; width: 50%; transition: transform 0.7s cubic-bezier(0.3, 1.18, 0.42, 1); }
+.j-shut-l { left: 0; transform: translateX(-102%); background: linear-gradient(90deg, #040406 0%, #08080A 78%, #0C0C0E 100%); }
+.j-shut-r { right: 0; transform: translateX(102%); background: linear-gradient(270deg, #040406 0%, #08080A 78%, #0C0C0E 100%); }
+/* 문울거미 한 줄 — 문짝 안쪽 끝에서 8px 들어온 아주 옅은 황동 실선 */
+.j-shut-l::before, .j-shut-r::before { content: ''; position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(212, 163, 89, 0.14); }
+.j-shut-l::before { right: 8px; }
+.j-shut-r::before { left: 8px; }
+/* 맞닿은 문틈의 주홍 한 줄 */
+.j-shut::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 5px; margin-left: -2.5px; opacity: 0;
+  background: linear-gradient(90deg, rgba(196, 64, 61, 0), rgba(196, 64, 61, 0.9) 40%, rgba(226, 131, 111, 0.95) 50%, rgba(196, 64, 61, 0.9) 60%, rgba(196, 64, 61, 0));
+  transition: opacity 0.6s var(--ease) 0.45s;
+}
+#app.j-shut-on .j-shut { opacity: 1; transition-duration: 0s; }
+#app.j-shut-on .j-shut-l, #app.j-shut-on .j-shut-r { transform: none; }
+#app.j-shut-on .j-shut::after { opacity: 1; }
+
+/* ── 7. 한 사람 한 빛: 이름표 · 의심 한 줄 · 선택지의 볼 사람 · 본문의 인물 풀이 낱말이 같은 색, 같은 굵기 ──
+   (옛 .j-speaker[data-who=…] 다섯 줄을 이것으로 바꾼다. 주홍은 낙관 · 대가 · 위험에만 쓰고 이름에는 쓰지 않는다) */
+[data-who="저하"], .j-gloss[data-term="저하"] { --who: #D4A359; --who-line: rgba(212, 163, 89, 0.55); }
+[data-who="침의"], .j-gloss[data-term="침의"] { --who: #9FC2BA; --who-line: rgba(159, 194, 186, 0.55); }
+[data-who="이서"], .j-gloss[data-term="이서"] { --who: #D9B48F; --who-line: rgba(217, 180, 143, 0.55); }
+[data-who="김 내관"], .j-gloss[data-term="김 내관"] { --who: #A8B6C4; --who-line: rgba(168, 182, 196, 0.55); }
+[data-who="한수묵"] { --who: #C2B59B; --who-line: rgba(194, 181, 155, 0.55); }
+/* 본문의 인물 풀이 낱말([[침의]] …): 굵게(.j-gloss 그대로) + 그 사람의 빛 + 같은 빛의 실선 */
+.j-gloss[data-term="저하"], .j-gloss[data-term="침의"], .j-gloss[data-term="이서"], .j-gloss[data-term="김 내관"] { color: var(--who); border-bottom-color: var(--who-line); }
+.j-gloss-typed[data-term="저하"] > .j-ch:not(.j-br), .j-gloss-typed[data-term="침의"] > .j-ch:not(.j-br),
+.j-gloss-typed[data-term="이서"] > .j-ch:not(.j-br), .j-gloss-typed[data-term="김 내관"] > .j-ch:not(.j-br) { border-bottom-color: var(--who-line); }
+.j-gloss.open[data-term] { color: var(--brass); }
+/* 자취 · 사료 카드 안에서는 지금처럼 가라앉힌다(종이 위의 청자빛은 읽히지 않는다) */
+.j-past .j-gloss[data-term] { color: inherit; }
+.j-record .j-gloss[data-term] { color: inherit; border-bottom-color: var(--vermilion); }
+
+/* ── 8. 좁은 화면(SE, 높이 700px 이하) ─────────────────────────────────── */
+@media (max-height: 700px) {
+  .j-spot-line { font-size: 16.5px; line-height: 1.66; }
+  .j-spot-note-b .j-spot-line, .j-spot-note-q .j-spot-line { font-size: 14.5px; line-height: 1.62; }
+  .j-say.j-say-sus { padding-top: 32px; }
+  .j-say-main { font-size: 15.5px; }
+}
+
+/* ── 9. 움직임 줄이기 ───────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .j-eye.stamp .j-eye-seal, .j-eye.stamp::after, .j-eyes.thunk, .j-say-sus.on .j-say-seal > svg { animation: none; }
+  .j-eyes.j-warn .j-eye.next .j-eye-seal { animation: none; opacity: 0.22; transform: scale(1.14) rotate(var(--rot)); }
+  .j-app.j-danger[data-mode="story"] .j-stage::after { animation: none; opacity: 0.75; }
+  .j-eye.demo .j-eye-seal { animation: none; }
+  .j-spot-line, .j-spot-ring { transition-delay: 0s !important; transform: none; }
+  .j-quick-ember::after, .j-quick-sec.j-tick { animation: none; }
+  .j-shut-l, .j-shut-r { transition-duration: 0.01s; }
+  .j-show:not(.j-show-por) { transition-duration: 0.01s; }
+}
+
+/* 선택지 글은 본문과 같은 크기 — 읽던 글과 고를 글이 한 몸이다(뒤지기 격자는 작게 그대로) */
+.j-list:not(.j-list-grid) .j-choice { font-size: var(--text-body); }

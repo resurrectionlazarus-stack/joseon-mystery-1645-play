@@ -1,0 +1,352 @@
+/* 천리경 · 프리즘 — type 'optics' (src/puzzles/optics_lens.js). 접두사 pz-optics-. 색은 tokens.css의 변수만 쓴다. */
+
+/* ───────── stage: 보기만 하는 화면 ───────── */
+.pz-optics-stage {
+  position: absolute; inset: 0; box-sizing: border-box; overflow: hidden;
+  font-family: var(--font-serif); color: var(--hanji); background: var(--ink);
+  pointer-events: none; -webkit-user-select: none; user-select: none;
+}
+
+/* ── 천리경: 둥근 접안 시야 ── */
+.pz-optics-scope { position: absolute; inset: 0; margin: auto; width: 240px; height: 240px; --pz-optics-d: 240px; }
+.pz-optics-field {
+  position: absolute; inset: 3.8%; border-radius: 50%; overflow: hidden; background: var(--ink);
+  isolation: isolate; transform: translateZ(0);
+}
+.pz-optics-swap { position: absolute; inset: 0; opacity: 1; transition: opacity 0.24s var(--ease); }
+.pz-optics-swap.is-out { opacity: 0; }
+.pz-optics-view { position: absolute; inset: 0; }
+.pz-optics-img { position: absolute; left: -7%; top: -7%; width: 114%; height: 114%; transform-origin: 50% 50%; }
+.pz-optics-img.is-ghost { opacity: 0; }
+.pz-optics-img > svg { display: block; width: 100%; height: 100%; }
+.pz-optics-vig {
+  position: absolute; inset: 0; opacity: 0.94;
+  background: radial-gradient(circle at 50% 50%, transparent 44%, var(--ink) 100%);
+}
+.pz-optics-reticle { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pz-optics-reticle-line { fill: none; stroke: var(--brass); stroke-width: 0.45; opacity: 0.5; }
+.pz-optics-reticle-mark { fill: none; stroke: var(--brass); stroke-width: 0.45; opacity: 0.5; }
+.pz-optics-reticle-ring { fill: none; stroke: var(--brass); stroke-width: 0.45; opacity: 0.38; }
+
+.pz-optics-bezel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.pz-optics-bezel-band { fill: none; stroke: var(--ink-3); stroke-width: 6.6; }
+.pz-optics-bezel-out { fill: none; stroke: var(--brass-dim); stroke-width: 0.8; }
+.pz-optics-bezel-in { fill: none; stroke: var(--brass); stroke-width: 0.9; }
+.pz-optics-bezel-minor { fill: none; stroke: var(--brass-dim); stroke-width: 0.5; }
+.pz-optics-bezel-major { fill: none; stroke: var(--brass); stroke-width: 0.9; }
+
+/* 맞춤 고리: 두 반원이 차례로 돌아 들어와 닫힌다(transform만 쓴다) */
+.pz-optics-lock { position: absolute; inset: 5.6%; opacity: 0; }
+.pz-optics-lock-half { position: absolute; top: 0; width: 50%; height: 100%; overflow: hidden; }
+.pz-optics-lock-half.is-r { left: 50%; }
+.pz-optics-lock-half.is-l { left: 0; }
+.pz-optics-lock-arc {
+  position: absolute; top: 0; width: 200%; height: 100%; box-sizing: border-box;
+  border-radius: 50%; border: 2px solid transparent; transform: rotate(45deg);
+}
+.pz-optics-lock-half.is-r .pz-optics-lock-arc { left: -100%; border-left-color: var(--brass); border-bottom-color: var(--brass); }
+.pz-optics-lock-half.is-l .pz-optics-lock-arc { left: 0; border-top-color: var(--brass); border-right-color: var(--brass); }
+.pz-optics-flash {
+  position: absolute; inset: 2.4%; border-radius: 50%; border: 1px solid var(--brass); opacity: 0;
+}
+.pz-optics-stage.is-locked .pz-optics-flash { animation: pz-optics-flash 0.9s var(--ease-out) 1; }
+@keyframes pz-optics-flash {
+  from { opacity: 0.95; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.08); }
+}
+
+/* 글이 새겨진 둥근 판(reveal.kind 'text') */
+.pz-optics-plate {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--teal); --pz-optics-fit: 1;
+}
+.pz-optics-plate::before {
+  content: ''; position: absolute; inset: 0; opacity: 0.5;
+  background: radial-gradient(circle at 50% 50%, var(--teal-light) 0%, var(--teal) 48%, var(--ink-2) 88%);
+}
+.pz-optics-plate-ring { position: absolute; inset: 13%; border-radius: 50%; border: 1px solid var(--brass-dim); opacity: 0.55; }
+.pz-optics-plate-ring::before {
+  content: ''; position: absolute; inset: 3.5%; border-radius: 50%; border: 1px solid var(--brass-dim); opacity: 0.6;
+}
+.pz-optics-plate-lines {
+  position: relative; width: 58%; display: flex; flex-direction: column; align-items: center; gap: 0.55em;
+  text-align: center; font-size: calc(var(--pz-optics-d, 240px) * 0.056 * var(--pz-optics-fit, 1));
+}
+.pz-optics-plate-line {
+  margin: 0; max-width: 100%; color: var(--hanji); font-size: 1em; line-height: 1.42; letter-spacing: 0.04em;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+.pz-optics-plate-line.is-first {
+  font-family: var(--font-hanja); color: var(--brass); font-size: 1.5em; line-height: 1.28; letter-spacing: 0.05em;
+  padding-bottom: 0.3em; border-bottom: 1px solid var(--brass-dim);
+}
+
+/* ── 프리즘: 먹칠한 사초 한 장 ── */
+.pz-optics-page {
+  position: absolute; left: 30px; right: 8px; top: 7px; bottom: 7px;
+  background: var(--hanji); color: var(--ink); border-radius: 2px; overflow: hidden;
+  --pz-optics-lh: 20px; --pz-optics-face: 13px;
+}
+.pz-optics-page-rule {
+  position: absolute; inset: 0; opacity: 0.16;
+  background-image: repeating-linear-gradient(0deg, transparent 0, transparent 3px, var(--hanji-dim) 3px, var(--hanji-dim) 4px);
+}
+.pz-optics-page::after {
+  content: ''; position: absolute; inset: 3px; border: 1px solid var(--brass-dim); opacity: 0.4; pointer-events: none;
+}
+/* 빛띠: 붉은 끝(위)에서 보랏빛(아래)까지. 한지에 물든 듯 엷게 */
+.pz-optics-band {
+  position: absolute; left: -50%; top: 0; width: 200%; height: 100px; transform-origin: 50% 22px; opacity: 0.7;
+  background: linear-gradient(to bottom, var(--vermilion) 0%, var(--vermilion-bright) 40%, var(--brass) 58%, var(--teal-light) 76%, var(--teal) 90%, var(--ink-3) 100%);
+  background: linear-gradient(to bottom, var(--vermilion) 0%, var(--vermilion-bright) 40%, var(--brass) 58%, var(--teal-light) 76%, var(--teal) 88%, color-mix(in srgb, var(--vermilion) 42%, var(--teal)) 100%);
+  mix-blend-mode: multiply;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--ink) 5%, var(--ink) 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, var(--ink) 5%, var(--ink) 84%, transparent 100%);
+}
+.pz-optics-bar { position: absolute; }
+.pz-optics-ink { position: absolute; inset: 0; background: var(--ink); }
+.pz-optics-ink::after {
+  content: ''; position: absolute; inset: 0; opacity: 0.9;
+  background-image: repeating-linear-gradient(0deg, transparent 0, transparent 6px, var(--ink-3) 6px, var(--ink-3) 7px);
+}
+/* 빛이 스민 먹: 한지 위에 주홍이 엷게 번지고, 두 겹인 획만 검게 남는다 */
+.pz-optics-face {
+  position: absolute; inset: 0; display: flex; align-items: center; background: var(--hanji);
+  opacity: 0; transition: opacity 0.5s var(--ease);
+}
+.pz-optics-face::before { content: ''; position: absolute; inset: 0; background: var(--vermilion); opacity: 0.3; }
+.pz-optics-bar.is-solved .pz-optics-face { opacity: 1; }
+.pz-optics-face.is-live { inset: auto; opacity: 1; transition: none; }
+.pz-optics-face.is-live::before { opacity: 0.4; }
+.pz-optics-face-lines { position: relative; width: 100%; box-sizing: border-box; padding: 0 12px; text-align: center; }
+.pz-optics-face-line {
+  margin: 0; white-space: nowrap; color: var(--ink);
+  font-size: calc(var(--pz-optics-face) * 0.86); line-height: var(--pz-optics-lh); letter-spacing: 0.01em;
+}
+.pz-optics-face-line.is-first {
+  font-family: var(--font-hanja); font-weight: 700; font-size: calc(var(--pz-optics-face) * 1.1); letter-spacing: 0.12em;
+}
+/* 지금 읽을 줄의 표시(주홍 실선)와, 맞았을 때 닫히는 황동 테두리 */
+.pz-optics-frame {
+  position: absolute; inset: -4px; border: 1px solid var(--vermilion); opacity: 0; transition: opacity 0.3s var(--ease);
+}
+.pz-optics-bar.is-cur .pz-optics-frame { opacity: 0.8; }
+.pz-optics-edge { position: absolute; background: var(--brass); opacity: 0; }
+.pz-optics-edge.is-t { left: -5px; right: -5px; top: -5px; height: 2px; transform-origin: 0 50%; transform: scaleX(0); }
+.pz-optics-edge.is-r { top: -5px; bottom: -5px; right: -5px; width: 2px; transform-origin: 50% 0; transform: scaleY(0); }
+.pz-optics-edge.is-b { left: -5px; right: -5px; bottom: -5px; height: 2px; transform-origin: 100% 50%; transform: scaleX(0); }
+.pz-optics-edge.is-l { top: -5px; bottom: -5px; left: -5px; width: 2px; transform-origin: 50% 100%; transform: scaleY(0); }
+/* 붉은 끝이 닿은 자리만 들여다보이는 창 */
+.pz-optics-win {
+  position: absolute; left: -50%; top: 0; width: 200%; height: 100px; overflow: hidden; transform-origin: 50% 50%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--ink) 10%, var(--ink) 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, var(--ink) 10%, var(--ink) 90%, transparent 100%);
+}
+.pz-optics-win-in { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-origin: 0 0; }
+.pz-optics-win-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pz-optics-stamp {
+  display: none; position: absolute; right: 11px; bottom: 10px; width: 12px; height: 12px; box-sizing: border-box;
+  background: var(--vermilion); border-radius: 1px; opacity: 0.55;
+}
+.pz-optics-stage.pz-optics-roomy .pz-optics-stamp { display: block; }
+
+/* ── 참고 카드: 접으면 왼쪽 가장자리의 서표, 펴면 stage 가득 ── */
+.pz-optics-slip {
+  position: absolute; left: 5px; top: 9px; width: 20px; max-height: calc(100% - 18px); box-sizing: border-box;
+  padding: 8px 0 13px; background: var(--hanji); color: var(--ink); overflow: hidden;
+  writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap;
+  font-size: 11px; line-height: 20px; letter-spacing: 0.12em;
+  -webkit-clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%);
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+}
+.pz-optics-slip.is-none { display: none; }
+.pz-optics-slip-mark {
+  display: inline-block; width: 6px; height: 6px; margin: 0 0 8px; vertical-align: middle;
+  background: var(--vermilion); transform: rotate(45deg);
+}
+.pz-optics-slip-text { vertical-align: middle; }
+.pz-optics-stage.is-reading .pz-optics-slip { opacity: 0; transform: translate3d(-6px, 0, 0); }
+
+.pz-optics-card {
+  position: absolute; inset: 6px; box-sizing: border-box; display: flex; flex-direction: column;
+  padding: 9px 13px 9px; background: var(--hanji); color: var(--ink); border-radius: 2px; overflow: hidden;
+  opacity: 0; transform: translate3d(-10px, 0, 0);
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+}
+.pz-optics-card.is-open { opacity: 1; transform: none; }
+.pz-optics-card.is-open.is-ghost { opacity: 0.06; }
+.pz-optics-card::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.16;
+  background-image: repeating-linear-gradient(0deg, transparent 0, transparent 3px, var(--hanji-dim) 3px, var(--hanji-dim) 4px);
+}
+.pz-optics-card::after {
+  content: ''; position: absolute; inset: 3px; pointer-events: none; border: 1px solid var(--brass-dim); opacity: 0.45;
+}
+.pz-optics-card-head {
+  position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+  padding-bottom: 5px; margin-bottom: 6px; border-bottom: 1px solid var(--brass-dim);
+}
+.pz-optics-card-mark { flex: 0 0 auto; width: 7px; height: 7px; background: var(--vermilion); transform: rotate(45deg); }
+.pz-optics-card-title {
+  flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pz-optics-card-page { flex: 0 0 auto; font-size: 11px; letter-spacing: 0.08em; color: var(--brass-dim); }
+.pz-optics-card-lines {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; gap: 0.34em; font-size: 14px; line-height: 1.42;
+}
+.pz-optics-card-line { margin: 0; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.pz-optics-stage.pz-optics-roomy .pz-optics-card { padding: 14px 18px 13px; }
+.pz-optics-stage.pz-optics-roomy .pz-optics-card-title { font-size: 15px; }
+.pz-optics-stage.pz-optics-roomy .pz-optics-card-head { padding-bottom: 7px; margin-bottom: 9px; }
+.pz-optics-stage.pz-optics-roomy .pz-optics-card-lines { gap: 0.5em; }
+
+/* ───────── pad: 황동 손잡이 ───────── */
+.pz-optics-pad {
+  position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
+  padding: 6px 10px 7px; overflow: hidden;
+  font-family: var(--font-serif); color: var(--hanji);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.pz-optics-pad button {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; margin: 0; padding: 0;
+  font: inherit; color: inherit; background: none; border: 0; border-radius: 0; outline: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.pz-optics-pad button:disabled { cursor: default; opacity: 0.4; }
+.pz-optics-pad button:focus-visible,
+.pz-optics-rail:focus-visible { outline: 1px solid var(--brass); outline-offset: 2px; }
+
+.pz-optics-ctls { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 4px; }
+.pz-optics-ctl { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; transition: opacity 0.3s var(--ease); }
+.pz-optics-ctl-head { display: flex; align-items: center; gap: 8px; height: 19px; padding: 0 2px; }
+.pz-optics-ctl-label { flex: 0 0 auto; font-size: 12.5px; line-height: 1; letter-spacing: 0.1em; color: var(--hanji-dim); white-space: nowrap; }
+.pz-optics-ctl-rule { flex: 1 1 auto; min-width: 8px; height: 1px; background: var(--brass-faint); }
+.pz-optics-ctl-read { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.pz-optics-ctl-num {
+  min-width: 1.9em; text-align: right; font-size: 19px; line-height: 19px; letter-spacing: 0.02em; color: var(--brass);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.pz-optics-ctl-unit { min-width: 1.05em; font-size: 11.5px; line-height: 1; color: var(--hanji-dim); }
+
+.pz-optics-ctl-row { display: flex; align-items: stretch; gap: 6px; height: 44px; }
+.pz-optics-pad .pz-optics-step {
+  flex: 0 0 44px; width: 44px; height: 100%; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--brass-dim); border-radius: var(--radius-sm); background: var(--ink-2); color: var(--brass);
+  touch-action: none; transition: transform 0.08s linear, opacity 0.08s linear;
+}
+.pz-optics-step-glyph { display: block; pointer-events: none; }
+.pz-optics-step-glyph path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.pz-optics-pad .pz-optics-step.is-down { transform: translateY(1px) scale(0.96); opacity: 0.72; }
+.pz-optics-pad .pz-optics-step.is-end { opacity: 0.32; }
+
+.pz-optics-rail {
+  position: relative; flex: 1 1 auto; min-width: 0; box-sizing: border-box; overflow: hidden; outline: none;
+  background: var(--ink-2); border-top: 1px solid var(--brass-dim); border-bottom: 1px solid var(--brass-dim); border-radius: 3px;
+  touch-action: none; cursor: ew-resize;
+}
+.pz-optics-ticks { position: absolute; left: 0; top: 0; display: block; pointer-events: none; }
+.pz-optics-tick { fill: none; stroke: var(--brass-dim); stroke-width: 1; opacity: 0.75; shape-rendering: crispEdges; }
+.pz-optics-tick.is-major { stroke: var(--brass); opacity: 0.9; }
+.pz-optics-groove {
+  position: absolute; left: 30px; right: 30px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px;
+  background: var(--ink); border-top: 1px solid var(--brass-faint); box-sizing: border-box; pointer-events: none;
+}
+.pz-optics-ends {
+  position: absolute; left: 5px; right: 5px; top: 50%; height: 12px; margin-top: -6px;
+  display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+}
+.pz-optics-end { font-size: 9.5px; line-height: 12px; letter-spacing: 0.02em; color: var(--hanji-dim); opacity: 0.8; font-variant-numeric: tabular-nums lining-nums; }
+/* 널링을 판 황동 손잡이. 가운데 주홍 실금이 눈금을 가리킨다 */
+.pz-optics-thumb {
+  position: absolute; left: 0; top: 3px; bottom: 3px; width: 48px; box-sizing: border-box;
+  border: 1px solid var(--ink); border-radius: 4px; background: var(--brass); pointer-events: none;
+}
+.pz-optics-thumb::before {
+  content: ''; position: absolute; inset: 0; border-radius: 3px; opacity: 0.9;
+  background-image: repeating-linear-gradient(90deg, transparent 0, transparent 3px, var(--brass-dim) 3px, var(--brass-dim) 4px);
+}
+.pz-optics-thumb::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 4px; bottom: 4px;
+  border-top: 1px solid var(--brass-dim); border-bottom: 1px solid var(--brass-dim); opacity: 0.9;
+}
+.pz-optics-thumb-index {
+  position: absolute; left: 50%; top: 0; bottom: 0; width: 12px; margin-left: -6px; z-index: 1;
+  background: var(--brass); border-left: 1px solid var(--brass-dim); border-right: 1px solid var(--brass-dim);
+}
+.pz-optics-thumb-index::after {
+  content: ''; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; background: var(--vermilion);
+}
+.pz-optics-rail.is-drag { border-color: var(--brass); }
+
+.pz-optics-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding-top: 6px; border-top: 1px solid var(--brass-faint);
+}
+.pz-optics-pad .pz-optics-ref {
+  flex: 0 0 auto; min-width: 108px; height: 46px; padding: 0 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 1px solid var(--hanji-dim); border-radius: var(--radius-sm); background: var(--ink-2); color: var(--hanji);
+  touch-action: manipulation; transition: transform 0.08s linear, opacity 0.08s linear;
+}
+.pz-optics-pad .pz-optics-ref:active { transform: translateY(1px); opacity: 0.78; }
+.pz-optics-pad .pz-optics-ref.is-open { border-color: var(--brass); background: var(--ink-3); }
+.pz-optics-ref-top { display: flex; align-items: baseline; gap: 7px; font-size: 14px; line-height: 1.1; letter-spacing: 0.08em; pointer-events: none; }
+.pz-optics-ref-count { font-size: 12px; letter-spacing: 0.04em; color: var(--brass); }
+.pz-optics-ref-sub { font-size: 10px; line-height: 1.1; letter-spacing: 0.14em; color: var(--hanji-dim); pointer-events: none; }
+.pz-optics-prog { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 7px; }
+.pz-optics-dots { display: flex; align-items: center; gap: 10px; }
+.pz-optics-dot { width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--brass-dim); }
+.pz-optics-dot.is-cur { border-color: var(--vermilion-bright); background: var(--vermilion); }
+.pz-optics-dot.is-done { border-color: var(--brass); background: var(--brass); }
+.pz-optics-prog-label {
+  max-width: 100%; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.08em; color: var(--hanji);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pz-optics-pad.is-done .pz-optics-ctl { opacity: 0.42; }
+.pz-optics-pad.is-done .pz-optics-rail,
+.pz-optics-pad.is-hold .pz-optics-rail { cursor: default; }
+
+/* 좁은 패드(320×280, 손잡이 셋) */
+.pz-optics-pad.pz-optics-tight { gap: 4px; padding-top: 4px; padding-bottom: 5px; }
+.pz-optics-pad.pz-optics-tight .pz-optics-ctls { gap: 2px; }
+.pz-optics-pad.pz-optics-tight .pz-optics-ctl { gap: 2px; }
+.pz-optics-pad.pz-optics-tight .pz-optics-ctl-head { height: 17px; }
+.pz-optics-pad.pz-optics-tight .pz-optics-ctl-num { font-size: 17px; line-height: 17px; }
+.pz-optics-pad.pz-optics-tight .pz-optics-foot { padding-top: 4px; }
+.pz-optics-pad.pz-optics-tight .pz-optics-ref { height: 44px; }
+
+/* 넉넉한 패드에서는 손끝 자리를 더 준다 */
+.pz-optics-pad.pz-optics-roomy { gap: 10px; padding: 10px 14px 12px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ctl { gap: 6px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ctl-head { height: 24px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ctl-label { font-size: 14px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ctl-num { font-size: 23px; line-height: 23px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ctl-unit { font-size: 13px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ctl-row { height: 58px; gap: 8px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-step { flex-basis: 54px; width: 54px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-thumb { width: 58px; top: 4px; bottom: 4px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-end { font-size: 10.5px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-foot { padding-top: 10px; gap: 14px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ref { min-width: 120px; height: 50px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ref-top { font-size: 15px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-ref-sub { font-size: 11px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-prog-label { font-size: 14px; }
+.pz-optics-pad.pz-optics-roomy .pz-optics-dot { width: 10px; height: 10px; }
+
+/* 움직임을 줄이라는 설정 */
+.pz-optics-calm .pz-optics-swap,
+.pz-optics-calm .pz-optics-face,
+.pz-optics-calm .pz-optics-frame,
+.pz-optics-calm .pz-optics-slip,
+.pz-optics-calm .pz-optics-card,
+.pz-optics-calm .pz-optics-ctl,
+.pz-optics-pad.pz-optics-calm .pz-optics-step,
+.pz-optics-pad.pz-optics-calm .pz-optics-ref { transition: none; }
+.pz-optics-stage.pz-optics-calm.is-locked .pz-optics-flash { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pz-optics-swap, .pz-optics-face, .pz-optics-frame, .pz-optics-slip, .pz-optics-card, .pz-optics-ctl,
+  .pz-optics-pad .pz-optics-step, .pz-optics-pad .pz-optics-ref { transition: none; }
+  .pz-optics-stage.is-locked .pz-optics-flash { animation: none; }
+}

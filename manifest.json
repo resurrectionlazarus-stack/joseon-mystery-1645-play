@@ -1,0 +1,20 @@
+{
+  "name": "1645, 회화나무가 본 밤",
+  "short_name": "회화나무가 본 밤",
+  "description": "1645년 사월 창경궁. 동궁의 주인을 살리려던 이방인 수사의 72시간을 창 밖의 회화나무만이 다 보았다. 세로형 역사 추리 스릴러.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#0A0A0C",
+  "theme_color": "#0A0A0C",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "./assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

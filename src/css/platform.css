@@ -1,0 +1,98 @@
+/* 플랫폼 층 — 햅틱 대체 연출과 '쉼표' 오버레이. 접두사 pf- */
+
+/* 진동이 없는 기기(iOS Safari)에서 햅틱을 대신하는 아주 작은 화면 맥동 */
+@keyframes pf-pulse-kf {
+  0% { transform: translate3d(0, 0, 0); }
+  40% { transform: translate3d(0, 1px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes pf-pulse-heavy-kf {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  30% { transform: translate3d(0, 2px, 0) scale(0.997); }
+  65% { transform: translate3d(0, -1px, 0) scale(1); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+.pf-pulse #app { animation: pf-pulse-kf 120ms var(--ease, ease-out) 1; }
+.pf-pulse-heavy #app { animation: pf-pulse-heavy-kf 180ms var(--ease, ease-out) 1; }
+
+/* iOS 17.4+ 의 스위치 체크박스 햅틱 요령에 쓰는 보이지 않는 라벨 */
+.pf-haptic-switch {
+  position: fixed;
+  left: -200px;
+  top: -200px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 2초 쉼표 오버레이 — 웹 프리뷰에서 보상형 자리를 대신한다 */
+.pf-ad {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 24px) 28px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  background: rgba(10, 10, 12, 0.94);
+  opacity: 0;
+  transition: opacity 260ms var(--ease, ease-out);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.pf-ad.pf-ad-on { opacity: 1; }
+
+.pf-ad-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 26px 22px 22px;
+  border: 1px solid var(--brass-faint, rgba(212, 163, 89, 0.22));
+  border-radius: var(--radius, 6px);
+  background: var(--ink-2, #121215);
+  transform: translate3d(0, 8px, 0);
+  transition: transform 420ms var(--ease, ease-out);
+}
+.pf-ad-on .pf-ad-card { transform: translate3d(0, 0, 0); }
+
+.pf-ad-eyebrow {
+  margin: 0 0 12px;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: var(--brass, #D4A359);
+}
+.pf-ad-line {
+  margin: 0 0 22px;
+  font-family: var(--font-serif, serif);
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--hanji, #E8DFCE);
+  word-break: keep-all;
+}
+.pf-ad-track {
+  height: 1px;
+  background: var(--brass-faint, rgba(212, 163, 89, 0.22));
+  overflow: hidden;
+}
+.pf-ad-bar {
+  height: 1px;
+  background: var(--brass, #D4A359);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition-property: transform;
+  transition-timing-function: linear;
+  transition-duration: 2000ms;
+}
+.pf-ad-bar.pf-ad-bar-full { transform: scaleX(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-pulse #app,
+  .pf-pulse-heavy #app { animation: none; }
+  .pf-ad,
+  .pf-ad-card { transition: none; }
+  .pf-ad-card { transform: none; }
+}

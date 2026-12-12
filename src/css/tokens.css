@@ -1,0 +1,43 @@
+/* 디자인 토큰 — 공용. docs/CONTRACT.md §2를 먼저 고친 뒤에만 수정한다.
+   웹폰트(Song Myung · Gowun Batang · Cormorant Garamond)는 index.html의 Google Fonts 링크로 온다.
+   오프라인·단일 파일에서는 각 스택 뒤쪽의 시스템 글꼴로 그대로 읽힌다. */
+:root {
+  --ink: #0A0A0C;
+  --ink-2: #131316;
+  --ink-3: #1C1C21;
+  --hanji: #E8DFCE;
+  --hanji-dim: #B9AE99;
+  --hanji-faint: rgba(232, 223, 206, 0.14);
+  --vermilion: #9E2A2B;
+  --vermilion-bright: #C4403D;
+  --brass: #D4A359;
+  --brass-dim: #8A6A38;
+  --brass-faint: rgba(212, 163, 89, 0.16);
+  --teal: #1E2D2F;
+  --teal-light: #35504F;
+
+  --font-title: "Song Myung", "Noto Serif KR", "AppleMyungjo", serif;
+  --font-body: "Gowun Batang", "Noto Serif KR", "AppleMyungjo", serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  --font-latin: "Cormorant Garamond", Georgia, serif;
+  --font-serif: var(--font-body);
+  --font-sans: var(--font-ui);
+  --font-hanja: "Song Myung", "Noto Serif CJK KR", "AppleMyungjo", "Songti SC", "Noto Serif KR", serif;
+  --lh-body: 1.8;
+  --ls-body: -0.02em;
+
+  --tap: 44px;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  --text-body: clamp(15px, 4.2vw, 18px);
+  --text-small: clamp(12px, 3.3vw, 14px);
+  --text-title: clamp(20px, 6vw, 28px);
+}

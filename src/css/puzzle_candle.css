@@ -1,0 +1,245 @@
+/* 촛불 · 백반 밀서 · 불탄 조각 — type 'candle' (src/puzzles/candle_reveal.js). 접두사 pz-candle-. 색은 tokens.css의 변수만 쓴다. */
+
+/* ───────── stage: 이어 읽기 / 판독 기록 (보기만 한다) ───────── */
+.pz-candle-stage {
+  position: absolute; inset: 0; box-sizing: border-box;
+  display: flex; flex-direction: column;
+  font-family: var(--font-serif); color: var(--hanji);
+  background: var(--ink); overflow: hidden; pointer-events: none;
+  -webkit-user-select: none; user-select: none;
+}
+.pz-candle-stage::before {
+  content: ""; position: absolute; left: 12px; right: 12px; top: 37px; height: 1px;
+  background: var(--brass-faint);
+}
+.pz-candle-head {
+  flex: 0 0 38px; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
+  padding: 6px 14px 0;
+}
+.pz-candle-cap {
+  flex: 0 1 auto; min-width: 0; padding: 1px 10px 2px;
+  font-size: 13px; line-height: 1.35; letter-spacing: 0.14em; font-weight: 700; color: var(--brass);
+  border-top: 1px solid var(--brass-dim); border-bottom: 1px solid var(--brass-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pz-candle-count {
+  flex: 0 0 auto; margin-left: auto;
+  font-size: 12px; letter-spacing: 0.08em; color: var(--hanji-dim); font-variant-numeric: tabular-nums;
+}
+.pz-candle-body { position: relative; flex: 1 1 auto; min-height: 0; }
+
+/* 이어 읽기(조각) */
+.pz-candle-read {
+  position: absolute; inset: 0; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; padding: 8px 48px 50px;
+  transition: opacity 0.34s var(--ease);
+}
+.pz-candle-read.is-out { opacity: 0; }
+.pz-candle-read-in {
+  max-width: 100%; text-align: center; line-height: 1.85; letter-spacing: 0.03em;
+  word-break: keep-all; overflow-wrap: anywhere; color: var(--hanji);
+}
+.pz-candle-seg { display: inline; transition: color 0.3s var(--ease); }
+.pz-candle-seg.is-empty { color: var(--hanji-faint); letter-spacing: 0.12em; }
+.pz-candle-seg.is-filled { color: var(--hanji); animation: pz-candle-fade 0.32s var(--ease-out) both; }
+.pz-candle-seg.is-wrong { color: var(--vermilion-bright); }
+.pz-candle-sep { display: inline-block; margin: 0 0.5em; color: var(--brass-dim); transition: opacity 0.4s var(--ease); }
+.pz-candle-read.is-joined .pz-candle-sep { opacity: 0; }
+.pz-candle-stamp {
+  position: absolute; right: 16px; top: 6px; box-sizing: border-box;
+  width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-hanja); font-size: 19px; font-weight: 700; color: var(--vermilion-bright);
+  border: 1.5px solid var(--vermilion); opacity: 0; transform: scale(1.35) rotate(-6deg);
+  transition: opacity 0.3s var(--ease), transform 0.36s var(--ease-out);
+}
+.pz-candle-read.is-joined .pz-candle-stamp { opacity: 0.92; transform: scale(1) rotate(-6deg); }
+@keyframes pz-candle-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* 판독 기록(촛불) */
+.pz-candle-rows {
+  --pz-candle-cell: 18px; --pz-candle-rowh: 34px;
+  position: absolute; inset: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; padding: 6px 16px 50px;
+  transition: opacity 0.4s var(--ease);
+}
+.pz-candle-rows.is-enter { opacity: 0; }
+.pz-candle-row {
+  position: relative; display: flex; align-items: center; gap: 10px; height: var(--pz-candle-rowh);
+  border-bottom: 1px solid var(--hanji-faint);
+}
+.pz-candle-row:last-child { border-bottom: 0; }
+.pz-candle-no {
+  flex: 0 0 18px; text-align: center; font-family: var(--font-hanja);
+  font-size: 11px; color: var(--brass-dim); transition: color 0.4s var(--ease);
+}
+.pz-candle-row.is-read .pz-candle-no { color: var(--vermilion-bright); }
+.pz-candle-cells { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: nowrap; }
+.pz-candle-cell {
+  position: relative; flex: 0 0 auto; width: var(--pz-candle-cell); height: var(--pz-candle-cell);
+}
+.pz-candle-gap { flex: 0 0 auto; width: calc(var(--pz-candle-cell) * 0.45); }
+.pz-candle-box {
+  position: absolute; inset: 14%; box-sizing: border-box;
+  border: 1px solid var(--hanji-faint); transition: opacity 0.35s var(--ease);
+}
+.pz-candle-ch {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--pz-candle-cell) * 0.86); font-weight: 600; line-height: 1; color: var(--brass);
+  opacity: 0; transform: translateY(3px);
+  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease-out);
+}
+.pz-candle-cell.is-on .pz-candle-box { opacity: 0; }
+.pz-candle-cell.is-on .pz-candle-ch { opacity: 1; transform: none; }
+.pz-candle-row.is-read .pz-candle-ch { color: var(--hanji); }
+.pz-candle-rows.is-done .pz-candle-row { border-bottom-color: var(--brass-faint); }
+
+/* ───────── pad ───────── */
+.pz-candle-pad {
+  position: absolute; inset: 0; overflow: hidden;
+  font-family: var(--font-serif); color: var(--hanji);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+
+/* 조각 맞추기 */
+.pz-candle-frag { position: absolute; inset: 0; transition: opacity 0.34s var(--ease); }
+.pz-candle-frag.is-out { opacity: 0; }
+.pz-candle-board {
+  position: absolute; left: 0; top: 0; box-sizing: border-box;
+  border: 1px solid var(--brass-faint); border-radius: 2px; background: var(--ink-2);
+}
+.pz-candle-board::before, .pz-candle-board::after {
+  content: ""; position: absolute; width: 9px; height: 9px; border-color: var(--brass-dim); border-style: solid;
+}
+.pz-candle-board::before { left: -1px; top: -1px; border-width: 1px 0 0 1px; }
+.pz-candle-board::after { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
+.pz-candle-slot {
+  position: absolute; left: 0; top: 0; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px dashed var(--hanji-faint); border-radius: 2px;
+  touch-action: none; cursor: pointer;
+}
+.pz-candle-slot::after {
+  content: ""; position: absolute; inset: -1px; border: 1px solid var(--brass); border-radius: 2px;
+  background: var(--brass-faint); opacity: 0; transition: opacity 0.16s var(--ease);
+}
+.pz-candle-slot.is-hot::after { opacity: 1; }
+.pz-candle-frag.has-sel .pz-candle-slot::after { opacity: 0.45; animation: pz-candle-breathe 1.6s var(--ease) infinite alternate; }
+.pz-candle-frag.has-sel .pz-candle-slot.is-hot::after { opacity: 1; animation: none; }
+.pz-candle-slot-no {
+  font-family: var(--font-hanja); font-size: 15px; color: var(--hanji-faint); letter-spacing: 0;
+}
+@keyframes pz-candle-breathe { from { opacity: 0.18; } to { opacity: 0.6; } }
+
+.pz-candle-rule {
+  position: absolute; left: 12px; right: 12px; top: 0; height: 24px;
+  display: flex; align-items: center; gap: 10px; pointer-events: none;
+}
+.pz-candle-rule::before, .pz-candle-rule::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--brass-faint); }
+.pz-candle-rule-t { flex: 0 0 auto; font-size: 11px; letter-spacing: 0.2em; color: var(--brass-dim); }
+
+.pz-candle-piece {
+  position: absolute; left: 0; top: 0; z-index: 3;
+  touch-action: none; cursor: grab;
+  transition: transform 0.24s var(--ease-out), opacity 0.4s var(--ease);
+}
+.pz-candle-piece.is-set { z-index: 2; }
+.pz-candle-piece.is-sel { z-index: 5; }
+.pz-candle-piece.is-drag { z-index: 8; transition: none; cursor: grabbing; }
+.pz-candle-piece::before {
+  content: ""; position: absolute; left: 6%; right: 6%; top: 14%; bottom: -4%;
+  background: var(--ink); border-radius: 30%; opacity: 0; filter: blur(7px);
+  transform: translateY(2px); transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.pz-candle-piece.is-sel::before, .pz-candle-piece.is-drag::before { opacity: 0.9; transform: translateY(9px); }
+.pz-candle-piece-in { position: relative; width: 100%; height: 100%; }
+.pz-candle-piece.is-wrong .pz-candle-piece-in { animation: pz-candle-shiver 0.42s linear 2; }
+.pz-candle-piece.is-sel .pz-candle-scrap .pz-candle-edge { stroke: var(--brass); stroke-opacity: 1; stroke-width: 1.2; }
+@keyframes pz-candle-shiver {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-2.5px) rotate(-1.2deg); }
+  40% { transform: translateX(2.5px) rotate(1deg); }
+  60% { transform: translateX(-1.5px) rotate(-0.6deg); }
+  80% { transform: translateX(1.5px) rotate(0.4deg); }
+}
+
+.pz-candle-scrap { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.pz-candle-rim { fill: var(--brass-dim); }
+.pz-candle-sheet { fill: var(--hanji); }
+.pz-candle-tone { fill: var(--brass-dim); }
+.pz-candle-soot { fill: none; stroke-linejoin: round; }
+.pz-candle-soot-c { stroke: var(--brass-dim); stroke-width: 16; stroke-opacity: 0.16; }
+.pz-candle-soot-b { stroke: var(--brass-dim); stroke-width: 7; stroke-opacity: 0.3; }
+.pz-candle-soot-a { stroke: var(--ink); stroke-width: 2.6; stroke-opacity: 0.4; }
+.pz-candle-fibre { fill: none; stroke: var(--hanji-dim); stroke-width: 0.6; stroke-linecap: round; opacity: 0.7; }
+.pz-candle-speck { fill: var(--ink); opacity: 0.42; }
+.pz-candle-edge { fill: none; stroke: var(--ink); stroke-width: 0.9; stroke-opacity: 0.75; stroke-linejoin: round; }
+.pz-candle-seam { fill: none; stroke: var(--brass-dim); stroke-width: 1.4; stroke-linecap: round; opacity: 0.8; }
+
+.pz-candle-piece-text {
+  position: absolute; box-sizing: border-box; padding: 8px 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; font-weight: 600; color: var(--ink); letter-spacing: 0.01em;
+  white-space: nowrap; pointer-events: none;
+}
+.pz-candle-piece-in > .pz-candle-piece-text { inset: 0; }
+.pz-candle-piece-text.is-vert { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0; }
+.pz-candle-ln { display: block; opacity: 0.86; }
+
+.pz-candle-whole {
+  position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none;
+  opacity: 0; transition: opacity 0.5s var(--ease);
+}
+.pz-candle-frag.is-joined .pz-candle-whole { opacity: 1; }
+.pz-candle-frag.is-joined .pz-candle-piece { opacity: 0; }
+.pz-candle-frag.is-joined .pz-candle-seam { animation: pz-candle-seam-out 1.1s var(--ease) 0.25s both; }
+.pz-candle-seal {
+  position: absolute; right: 6px; top: 6px; background: var(--ink-2); box-sizing: border-box;
+  width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-hanja); font-size: 17px; font-weight: 700; color: var(--vermilion);
+  border: 1.5px solid var(--vermilion); opacity: 0; transform: scale(1.4) rotate(-5deg);
+}
+.pz-candle-frag.is-joined .pz-candle-seal { animation: pz-candle-seal-in 0.42s var(--ease-out) 0.5s both; }
+@keyframes pz-candle-seam-out { from { opacity: 0.8; } to { opacity: 0.08; } }
+@keyframes pz-candle-seal-in {
+  from { opacity: 0; transform: scale(1.4) rotate(-5deg); }
+  to { opacity: 0.9; transform: scale(1) rotate(-5deg); }
+}
+
+/* 촛불 */
+.pz-candle-heat {
+  position: absolute; inset: 0; touch-action: none; cursor: crosshair;
+  opacity: 0; transition: opacity 0.4s var(--ease);
+}
+.pz-candle-heat.is-in { opacity: 1; }
+.pz-candle-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.pz-candle-tip {
+  position: absolute; left: 14px; bottom: 9px; display: flex; flex-direction: column; gap: 1px;
+  font-size: 11.5px; line-height: 1.35; letter-spacing: 0.04em; color: var(--hanji-dim);
+  pointer-events: none; transition: opacity 0.5s var(--ease);
+}
+.pz-candle-tip-ln { display: block; white-space: nowrap; }
+.pz-candle-heat.is-held .pz-candle-tip { opacity: 0.35; }
+.pz-candle-heat.is-done .pz-candle-tip { opacity: 0; }
+.pz-candle-marks {
+  position: absolute; right: 16px; bottom: 22px; display: flex; align-items: center; gap: 9px; pointer-events: none;
+}
+.pz-candle-mark {
+  display: block; box-sizing: border-box; width: 8px; height: 8px;
+  border: 1px solid var(--brass-dim); transform: rotate(45deg);
+  transition: transform 0.3s var(--ease-out);
+}
+.pz-candle-mark::after {
+  content: ""; position: absolute; inset: 0; background: var(--vermilion-bright);
+  opacity: 0; transition: opacity 0.3s var(--ease);
+}
+.pz-candle-mark { position: relative; }
+.pz-candle-mark.is-on { border-color: var(--vermilion-bright); transform: rotate(45deg) scale(1.15); }
+.pz-candle-mark.is-on::after { opacity: 1; }
+
+/* 움직임 줄이기 */
+.pz-candle-still *, .pz-candle-still *::before, .pz-candle-still *::after { transition-duration: 0.01s !important; animation-duration: 0.01s !important; animation-iteration-count: 1 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .pz-candle-stage *, .pz-candle-pad *, .pz-candle-pad *::before, .pz-candle-pad *::after {
+    transition-duration: 0.01s !important; animation-duration: 0.01s !important; animation-iteration-count: 1 !important;
+  }
+}

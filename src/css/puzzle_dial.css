@@ -1,0 +1,243 @@
+/* 황동 톱니 다이얼 자물쇠 — type 'dial' (src/puzzles/clockwork_dial.js). 접두사 pz-dial-. 색은 tokens.css의 변수만 쓴다. */
+
+/* ───────── stage: 참고 카드 + 지금 맞춘 자리 (보기만 한다) ───────── */
+.pz-dial-stage {
+  position: absolute; inset: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 7px; padding: 9px 10px 8px;
+  font-family: var(--font-serif); color: var(--hanji);
+  overflow: hidden; pointer-events: none;
+  -webkit-user-select: none; user-select: none;
+}
+.pz-dial-stage.pz-dial-roomy { gap: 10px; padding: 14px 14px 12px; }
+.pz-dial-stage.pz-dial-nocard { justify-content: center; }
+
+.pz-dial-card {
+  position: relative; flex: 1 1 auto; min-height: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 9px 13px 9px;
+  background: var(--hanji); color: var(--ink); border-radius: 2px; overflow: hidden;
+}
+.pz-dial-stage.pz-dial-roomy .pz-dial-card { padding: 13px 17px 13px; }
+/* 발 자국이 남은 옛 한지의 결 */
+.pz-dial-card::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.16;
+  background-image: repeating-linear-gradient(0deg, transparent 0, transparent 3px, var(--hanji-dim) 3px, var(--hanji-dim) 4px);
+}
+.pz-dial-card::after {
+  content: ''; position: absolute; inset: 3px; pointer-events: none;
+  border: 1px solid var(--brass-dim); opacity: 0.45;
+}
+.pz-dial-card-head {
+  position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+  padding-bottom: 5px; margin-bottom: 6px; border-bottom: 1px solid var(--brass-dim);
+}
+.pz-dial-card-mark { flex: 0 0 auto; width: 7px; height: 7px; background: var(--vermilion); transform: rotate(45deg); }
+.pz-dial-card-title {
+  flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pz-dial-stage.pz-dial-roomy .pz-dial-card-title { font-size: 15px; }
+.pz-dial-card-page { flex: 0 0 auto; font-size: 11px; letter-spacing: 0.08em; color: var(--brass-dim); }
+.pz-dial-card-lines {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  display: grid; align-content: start; grid-template-columns: minmax(0, 1fr);
+  column-gap: 1.1em; row-gap: 0.36em; font-size: 14px; line-height: 1.42;
+}
+.pz-dial-card-lines.is-table { row-gap: 0.2em; }
+.pz-dial-card-line { margin: 0; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+
+.pz-dial-reading {
+  position: relative; flex: 0 0 auto; box-sizing: border-box;
+  display: flex; align-items: stretch; justify-content: center;
+  padding: 5px 6px 5px; border-top: 1px solid var(--brass-dim); border-bottom: 1px solid var(--brass-dim);
+  --pz-dial-read: 28px;
+}
+.pz-dial-reading::before,
+.pz-dial-reading::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--brass-faint); pointer-events: none;
+}
+.pz-dial-reading::before { top: 2px; }
+.pz-dial-reading::after { bottom: 2px; }
+.pz-dial-read-cell { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pz-dial-read-label {
+  max-width: 100%; font-size: 10.5px; line-height: 1.25; letter-spacing: 0.08em; color: var(--hanji-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8;
+}
+.pz-dial-read-cell.is-active .pz-dial-read-label { color: var(--brass); opacity: 1; }
+.pz-dial-read-sym {
+  font-family: var(--font-hanja); font-size: var(--pz-dial-read); line-height: 1.16; color: var(--brass);
+  white-space: nowrap; letter-spacing: 0.02em;
+}
+.pz-dial-read-sub { font-size: 10.5px; line-height: 1.2; letter-spacing: 0.1em; color: var(--hanji-dim); min-height: 1.2em; }
+.pz-dial-read-note { font-size: 11px; line-height: 1.2; color: var(--brass); opacity: 0.85; min-height: 1.2em; white-space: nowrap; }
+.pz-dial-read-dot { flex: 0 0 16px; align-self: center; text-align: center; font-size: 18px; color: var(--brass-dim); }
+.pz-dial-stage.pz-dial-roomy .pz-dial-reading { padding: 8px 8px 8px; }
+.pz-dial-stage.pz-dial-roomy .pz-dial-read-label,
+.pz-dial-stage.pz-dial-roomy .pz-dial-read-sub { font-size: 12px; }
+.pz-dial-stage.is-open .pz-dial-read-sym { color: var(--hanji); }
+.pz-dial-stage.is-open .pz-dial-reading { border-color: var(--vermilion); }
+
+/* ───────── pad: 다이얼 + 한 칸 버튼 + 참고 넘김 + 잠금쇠 ───────── */
+.pz-dial-pad {
+  position: absolute; inset: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 0 0 5px;
+  font-family: var(--font-serif); color: var(--hanji); overflow: hidden;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.pz-dial-pad.pz-dial-roomy { padding-bottom: 10px; }
+
+.pz-dial-face {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  touch-action: none; cursor: grab;
+}
+.pz-dial-face.is-drag { cursor: grabbing; }
+.pz-dial-pad.is-solved .pz-dial-face { cursor: default; }
+.pz-dial-shaker { position: absolute; inset: 0; }
+.pz-dial-svg { position: absolute; left: 0; top: 0; display: block; overflow: hidden; }
+
+.pz-dial-shaker.is-shudder { animation: pz-dial-shudder 0.44s var(--ease) 1; }
+.pz-dial-shaker.is-refuse { animation: pz-dial-refuse 0.44s linear 1; }
+@keyframes pz-dial-shudder {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  12% { transform: translate3d(-5px, 1px, 0) rotate(-0.7deg); }
+  28% { transform: translate3d(4px, 0, 0) rotate(0.6deg); }
+  44% { transform: translate3d(-3px, 1px, 0) rotate(-0.4deg); }
+  62% { transform: translate3d(2px, 0, 0) rotate(0.25deg); }
+  80% { transform: translate3d(-1px, 0, 0) rotate(-0.1deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+@keyframes pz-dial-refuse {
+  0% { opacity: 1; }
+  30% { opacity: 0.45; }
+  100% { opacity: 1; }
+}
+
+/* 다이얼(SVG) */
+.pz-dial-stop-ink { stop-color: var(--ink); stop-opacity: 0.96; }
+.pz-dial-stop-clear { stop-color: var(--ink); stop-opacity: 0; }
+.pz-dial-stop-glow { stop-color: var(--vermilion-bright); stop-opacity: 0.85; }
+.pz-dial-stop-glow-out { stop-color: var(--vermilion); stop-opacity: 0; }
+
+.pz-dial-bezel-plate { fill: var(--ink-2); }
+.pz-dial-line { fill: none; stroke: var(--brass); stroke-width: 1; opacity: 0.62; }
+.pz-dial-line-faint { fill: none; stroke: var(--brass-dim); stroke-width: 1; opacity: 0.55; }
+.pz-dial-scale { fill: none; stroke: var(--brass-dim); stroke-width: 3; opacity: 0.7; }
+
+.pz-dial-band { fill: var(--ink-3); stroke: var(--ink); stroke-width: 1.5; }
+.pz-dial-ring.is-odd .pz-dial-band { fill: var(--teal); }
+.pz-dial-tint { fill: var(--brass); opacity: 0.05; }
+.pz-dial-ring.is-active .pz-dial-tint { opacity: 0.12; }
+.pz-dial-teeth { fill: none; stroke: var(--brass-dim); stroke-width: 5.5; opacity: 0.9; }
+.pz-dial-ring.is-active .pz-dial-teeth { stroke: var(--brass); opacity: 0.8; }
+.pz-dial-div { fill: none; stroke: var(--brass-dim); stroke-width: 1; opacity: 0.5; }
+
+.pz-dial-sym { font-family: var(--font-hanja); fill: var(--brass); opacity: 0.74; }
+.pz-dial-sym.is-on { fill: var(--hanji); opacity: 1; }
+.pz-dial-sub { font-family: var(--font-serif); fill: var(--hanji-dim); opacity: 0.62; letter-spacing: 0.04em; }
+.pz-dial-sub.is-on { opacity: 1; }
+
+.pz-dial-win { fill: var(--brass); fill-opacity: 0.1; stroke: var(--brass); stroke-width: 1; stroke-opacity: 0.9; }
+.pz-dial-seal {
+  fill: var(--vermilion); fill-opacity: 0.3; stroke: var(--vermilion-bright); stroke-width: 1.5;
+  opacity: 0; transition: opacity 0.22s var(--ease);
+}
+.pz-dial-seal.is-locked { opacity: 1; }
+
+.pz-dial-hub-plate { fill: var(--ink-2); stroke: var(--brass-dim); stroke-width: 1; }
+.pz-dial-rivet { fill: var(--brass-dim); }
+.pz-dial-boss { fill: var(--ink-3); stroke: var(--brass); stroke-width: 1; }
+.pz-dial-slot { fill: none; stroke: var(--brass); stroke-width: 1.5; stroke-linecap: round; opacity: 0.8; }
+
+.pz-dial-fade { pointer-events: none; }
+.pz-dial-notch { fill: var(--vermilion); stroke: var(--vermilion-bright); stroke-width: 1; stroke-linejoin: round; }
+.pz-dial-notch-bar { fill: none; stroke: var(--vermilion-bright); stroke-width: 1.5; stroke-linecap: round; }
+.pz-dial-glow { opacity: 0; transition: opacity 0.5s var(--ease); }
+.pz-dial-pad.is-open .pz-dial-glow { opacity: 1; }
+
+/* 버튼 공통 */
+.pz-dial-pad button {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; margin: 0; padding: 0;
+  font: inherit; color: inherit; background: none; border: 0; border-radius: 0; outline: none;
+  touch-action: manipulation; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.pz-dial-pad button:disabled { cursor: default; }
+.pz-dial-pad button:focus-visible { outline: 1px solid var(--brass); outline-offset: 2px; }
+
+.pz-dial-steps {
+  position: relative; flex: 0 0 auto; display: flex; align-items: stretch; gap: 5px;
+  padding: 5px 8px 0; border-top: 1px solid var(--brass-faint);
+}
+.pz-dial-pad .pz-dial-step {
+  flex: 0 0 var(--tap); width: var(--tap); height: var(--tap);
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--brass-dim); border-radius: var(--radius-sm); background: var(--ink-2); color: var(--brass);
+  transition: transform 0.08s linear, opacity 0.08s linear;
+}
+.pz-dial-pad .pz-dial-step.is-down { transform: translateY(1px) scale(0.96); opacity: 0.72; }
+.pz-dial-arrow { display: block; fill: currentColor; pointer-events: none; }
+
+.pz-dial-chips { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; gap: 4px; }
+.pz-dial-pad .pz-dial-chip {
+  position: relative; flex: 1 1 0; min-width: 0; height: var(--tap);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0 2px;
+  border: 1px solid var(--hanji-faint); border-radius: var(--radius-sm); background: var(--ink-2); color: var(--hanji-dim);
+}
+.pz-dial-pad .pz-dial-chip.is-active { border-color: var(--brass); background: var(--ink-3); color: var(--hanji); }
+.pz-dial-chip-label {
+  max-width: 100%; font-size: 10px; line-height: 1.15; letter-spacing: 0.02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.pz-dial-chip-val { display: flex; align-items: baseline; justify-content: center; gap: 3px; max-width: 100%; line-height: 1.12; pointer-events: none; }
+.pz-dial-chip-sym { font-family: var(--font-hanja); font-size: 17px; color: var(--brass); white-space: nowrap; opacity: 0.8; }
+.pz-dial-chip.is-active .pz-dial-chip-sym { opacity: 1; }
+.pz-dial-chip-sub { font-size: 10px; white-space: nowrap; }
+.pz-dial-chip-sub:empty { display: none; }
+
+.pz-dial-actions { flex: 0 0 auto; display: flex; align-items: stretch; gap: 6px; padding: 5px 8px 0; }
+.pz-dial-pad .pz-dial-ref {
+  flex: 0 0 auto; min-width: 84px; height: var(--tap); padding: 0 10px;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px solid var(--hanji-dim); border-radius: var(--radius-sm); background: var(--ink-2); color: var(--hanji);
+  font-size: 14px; letter-spacing: 0.06em; transition: transform 0.08s linear, opacity 0.08s linear;
+}
+.pz-dial-ref-word { pointer-events: none; }
+.pz-dial-ref-count { font-size: 12px; letter-spacing: 0.04em; color: var(--brass); pointer-events: none; }
+.pz-dial-pad .pz-dial-pull {
+  position: relative; flex: 1 1 auto; min-width: 0; height: var(--tap);
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--brass); border-radius: var(--radius-sm); background: var(--ink-3); color: var(--hanji);
+  font-size: 16px; letter-spacing: 0.2em; transition: transform 0.08s linear, opacity 0.08s linear;
+}
+.pz-dial-pull::before {
+  content: ''; position: absolute; inset: 3px; border: 1px solid var(--brass-faint); border-radius: 3px; pointer-events: none;
+}
+.pz-dial-pull-text { position: relative; padding-left: 0.2em; pointer-events: none; }
+.pz-dial-pad .pz-dial-ref:active,
+.pz-dial-pad .pz-dial-pull:active { transform: translateY(1px); opacity: 0.78; }
+.pz-dial-pad.is-solved .pz-dial-step,
+.pz-dial-pad.is-solved .pz-dial-pull { opacity: 0.4; transform: none; }
+.pz-dial-pad.is-solved .pz-dial-chip { border-color: var(--hanji-faint); }
+
+/* 넉넉한 패드에서는 손끝 자리를 조금 더 준다 */
+.pz-dial-pad.pz-dial-roomy .pz-dial-steps { gap: 7px; padding: 8px 12px 0; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-actions { gap: 8px; padding: 8px 12px 0; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-step { flex-basis: 48px; width: 48px; height: 48px; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-chip,
+.pz-dial-pad.pz-dial-roomy .pz-dial-ref,
+.pz-dial-pad.pz-dial-roomy .pz-dial-pull { height: 48px; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-chip-label { font-size: 11px; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-chip-sym { font-size: 19px; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-chip-sub { font-size: 11px; }
+.pz-dial-pad.pz-dial-roomy .pz-dial-pull { font-size: 17px; }
+
+/* 움직임을 줄이라는 설정 */
+.pz-dial-calm .pz-dial-seal,
+.pz-dial-calm .pz-dial-glow,
+.pz-dial-pad.pz-dial-calm .pz-dial-step,
+.pz-dial-pad.pz-dial-calm .pz-dial-ref,
+.pz-dial-pad.pz-dial-calm .pz-dial-pull { transition: none; }
+.pz-dial-calm .pz-dial-shaker.is-shudder { animation: pz-dial-refuse 0.44s linear 1; }
+@media (prefers-reduced-motion: reduce) {
+  .pz-dial-seal, .pz-dial-glow,
+  .pz-dial-pad .pz-dial-step, .pz-dial-pad .pz-dial-ref, .pz-dial-pad .pz-dial-pull { transition: none; }
+  .pz-dial-shaker.is-shudder { animation: pz-dial-refuse 0.44s linear 1; }
+}

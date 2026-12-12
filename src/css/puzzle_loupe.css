@@ -1,0 +1,507 @@
+/* 루페 검시(loupe) — src/puzzles/loupe_inspect.js
+   접두사 pz-loupe-. 색은 tokens.css의 변수만 쓴다. 움직이는 것은 transform/opacity뿐이다. */
+
+/* ── stage: 황동 루페와 '찾은 흔적' 기둥 (보기만 하는 화면) ─────────────────────────────── */
+.pz-loupe-stage {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--hanji);
+  font-family: var(--font-serif);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pz-loupe-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 62% 78% at 36% 50%, var(--teal) 0%, transparent 72%);
+  opacity: 0.55;
+}
+
+.pz-loupe-lens {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--pz-loupe-d, 200px);
+  height: var(--pz-loupe-d, 200px);
+}
+.pz-loupe-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 205deg,
+    var(--brass-dim) 0%, var(--brass) 13%, var(--brass-dim) 29%,
+    var(--brass-dim) 52%, var(--brass) 65%, var(--brass-dim) 79%, var(--brass-dim) 100%);
+  will-change: transform;
+}
+.pz-loupe-glass {
+  position: absolute;
+  inset: calc(var(--pz-loupe-d, 200px) * 0.045);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ink-2);
+  isolation: isolate;
+  -webkit-clip-path: circle(50% at 50% 50%);
+  clip-path: circle(50% at 50% 50%);
+  transform: translateZ(0);
+}
+.pz-loupe-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--ink-2);
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.pz-loupe-art,
+.pz-loupe-grain,
+.pz-loupe-marks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pz-loupe-art > svg,
+.pz-loupe-plate-art > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 흔적 그림의 색 (채움 f- / 선 s-) */
+.pz-loupe-f-0 { fill: none; }
+.pz-loupe-f-k { fill: var(--ink); }
+.pz-loupe-f-k3 { fill: var(--ink-3); }
+.pz-loupe-f-h { fill: var(--hanji); }
+.pz-loupe-f-hd { fill: var(--hanji-dim); }
+.pz-loupe-f-v { fill: var(--vermilion); }
+.pz-loupe-f-vb { fill: var(--vermilion-bright); }
+.pz-loupe-f-b { fill: var(--brass); }
+.pz-loupe-f-bd { fill: var(--brass-dim); }
+.pz-loupe-f-t { fill: var(--teal); }
+.pz-loupe-f-tl { fill: var(--teal-light); }
+.pz-loupe-s-0 { stroke: none; }
+.pz-loupe-s-k { stroke: var(--ink); }
+.pz-loupe-s-k3 { stroke: var(--ink-3); }
+.pz-loupe-s-h { stroke: var(--hanji); }
+.pz-loupe-s-hd { stroke: var(--hanji-dim); }
+.pz-loupe-s-v { stroke: var(--vermilion); }
+.pz-loupe-s-vb { stroke: var(--vermilion-bright); }
+.pz-loupe-s-b { stroke: var(--brass); }
+.pz-loupe-s-bd { stroke: var(--brass-dim); }
+.pz-loupe-s-t { stroke: var(--teal); }
+.pz-loupe-s-tl { stroke: var(--teal-light); }
+
+.pz-loupe-glyph {
+  opacity: 0.9;
+  transition: opacity 0.5s var(--ease);
+}
+.pz-loupe-item.is-found .pz-loupe-glyph { opacity: 1; }
+.pz-loupe-item.is-dismissed .pz-loupe-glyph { opacity: 0.4; }
+.pz-loupe-found {
+  fill: none;
+  stroke: var(--vermilion-bright);
+  stroke-width: 2.4;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease);
+}
+.pz-loupe-item.is-found .pz-loupe-found { opacity: 0.95; }
+
+.pz-loupe-vignette {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, transparent 58%, var(--ink) 106%);
+  opacity: 0.78;
+}
+.pz-loupe-reticle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pz-loupe-cross {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 0.7;
+  opacity: 0.55;
+  transition: opacity 0.6s var(--ease);
+}
+.pz-loupe-arc-track,
+.pz-loupe-arc {
+  fill: none;
+  stroke: var(--brass);
+  opacity: 0;
+}
+.pz-loupe-arc-track { stroke-width: 0.7; }
+.pz-loupe-arc { stroke-width: 2.2; }
+.pz-loupe-reticle.is-dwell .pz-loupe-arc-track { opacity: 0.3; }
+.pz-loupe-reticle.is-dwell .pz-loupe-arc { opacity: 1; }
+.pz-loupe-stage.is-done .pz-loupe-cross { opacity: 0; }
+
+.pz-loupe-flash {
+  position: absolute;
+  inset: 5%;
+  box-sizing: border-box;
+  border: 1.5px solid var(--brass);
+  border-radius: 50%;
+  opacity: 0;
+}
+.pz-loupe-flash.is-on { animation: pz-loupe-flash 0.75s var(--ease-out) both; }
+@keyframes pz-loupe-flash {
+  0% { opacity: 0.95; transform: scale(0.78); }
+  100% { opacity: 0; transform: scale(1.05); }
+}
+
+.pz-loupe-engrave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  will-change: transform;
+}
+.pz-loupe-hair { fill: none; stroke: var(--brass); stroke-width: 0.8; }
+.pz-loupe-lip { fill: none; stroke: var(--ink); stroke-width: 2.4; opacity: 0.7; }
+.pz-loupe-tick { fill: none; stroke: var(--ink); stroke-width: 0.6; opacity: 0.6; }
+.pz-loupe-tick.is-major { stroke-width: 0.9; opacity: 0.75; }
+
+/* 찾은 흔적: 황동 점 하나에 세로로 쓴 이름표 하나. 오른쪽부터 채운다. */
+.pz-loupe-tally {
+  position: relative;
+  flex: 0 0 88px;
+  align-self: stretch;
+  box-sizing: border-box;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: center;
+  align-items: flex-start;
+}
+.pz-loupe-tag {
+  flex: 0 0 auto;
+  width: var(--pz-loupe-tagw, 21px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pz-loupe-dot {
+  position: relative;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--brass-dim);
+  border-radius: 50%;
+}
+.pz-loupe-dot::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: var(--brass);
+  opacity: 0;
+  transform: scale(0.2);
+  transition: opacity 0.4s var(--ease), transform 0.5s var(--ease-out);
+}
+.pz-loupe-tag.is-on .pz-loupe-dot { border-color: var(--brass); }
+.pz-loupe-tag.is-on .pz-loupe-dot::after { opacity: 1; transform: scale(1); }
+.pz-loupe-string {
+  width: 1px;
+  height: 9px;
+  margin: 3px 0 5px;
+  background: var(--brass-dim);
+  opacity: 0.35;
+  transition: opacity 0.4s var(--ease);
+}
+.pz-loupe-tag.is-on .pz-loupe-string { opacity: 0.9; }
+.pz-loupe-tag-label {
+  -webkit-writing-mode: vertical-rl;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1;
+  letter-spacing: 0.07em;
+  color: var(--hanji);
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.7s var(--ease), transform 0.7s var(--ease-out);
+}
+.pz-loupe-tag.is-on .pz-loupe-tag-label { opacity: 0.9; transform: none; }
+
+/* ── pad: 표면 전체. 어디를 짚어도 루페가 그리로 간다 ─────────────────────────────────── */
+.pz-loupe-pad {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--hanji);
+  font-family: var(--font-serif);
+  touch-action: none;
+  cursor: crosshair;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pz-loupe-plate {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--pz-loupe-p, 240px);
+  height: var(--pz-loupe-p, 240px);
+  background: var(--ink-2);
+}
+.pz-loupe-plate-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.72;
+}
+.pz-loupe-plate-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle farthest-corner at 50% 50%, transparent 35%, var(--ink) 118%);
+  opacity: 0.7;
+}
+.pz-loupe-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.pz-loupe-frame path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+}
+.pz-loupe-frame-edge { stroke: var(--brass-dim); }
+.pz-loupe-frame-tick { stroke: var(--brass-dim); opacity: 0.75; }
+.pz-loupe-frame-tick.is-major { stroke: var(--brass); opacity: 0.8; }
+.pz-loupe-frame-corner { stroke: var(--brass); }
+
+.pz-loupe-pins { position: absolute; inset: 0; }
+.pz-loupe-pin { position: absolute; width: 0; height: 0; }
+.pz-loupe-pin i {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--vermilion-bright);
+  border-radius: 50%;
+  animation: pz-loupe-pin 0.5s var(--ease-out) both;
+}
+.pz-loupe-pin i::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--vermilion-bright);
+}
+.pz-loupe-pin.is-decoy i {
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-color: var(--hanji-dim);
+  animation-name: pz-loupe-pin-dim;
+}
+.pz-loupe-pin.is-decoy i::after { display: none; }
+@keyframes pz-loupe-pin {
+  from { opacity: 0; transform: scale(2.4); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes pz-loupe-pin-dim {
+  from { opacity: 0; transform: scale(2.4); }
+  to { opacity: 0.55; transform: scale(1); }
+}
+
+.pz-loupe-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.pz-loupe-ring-o {
+  position: absolute;
+  left: calc(var(--pz-loupe-ring, 64px) / -2);
+  top: calc(var(--pz-loupe-ring, 64px) / -2);
+  box-sizing: border-box;
+  width: var(--pz-loupe-ring, 64px);
+  height: var(--pz-loupe-ring, 64px);
+  border: 1.5px solid var(--brass);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--ink);
+  opacity: 0.85;
+  transition: opacity 0.25s var(--ease), transform 0.25s var(--ease-out);
+}
+.pz-loupe-ring-o::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+.pz-loupe-ring-o::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1px solid var(--brass);
+  opacity: 0.28;
+}
+.pz-loupe-pad.is-down .pz-loupe-ring-o { opacity: 1; transform: scale(1.08); }
+.pz-loupe-pad.is-done .pz-loupe-ring-o { opacity: 0.4; }
+
+.pz-loupe-caption {
+  flex: 0 0 auto;
+  width: var(--pz-loupe-p, 240px);
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-small);
+  line-height: 1.2;
+  pointer-events: none;
+}
+.pz-loupe-caption-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  color: var(--hanji-dim);
+}
+.pz-loupe-caption-label::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 8px 1px 2px;
+  background: var(--brass);
+  transform: rotate(45deg);
+}
+.pz-loupe-caption-hint {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--hanji-dim);
+  opacity: 0.6;
+  transition: opacity 0.6s var(--ease);
+}
+.pz-loupe-pad.is-started .pz-loupe-caption-hint { opacity: 0; }
+.pz-loupe-pad.is-done .pz-loupe-caption-hint { opacity: 0.75; color: var(--brass); }
+
+/* 목표 칩 — 찾기 전부터 무엇을 찾는지 보인다(가로 칸, 조작 요소 아님) */
+.pz-loupe-goals {
+  flex: 0 0 auto;
+  width: var(--pz-loupe-p, 240px);
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+.pz-loupe-goal {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid rgba(212, 163, 89, 0.32);
+  border-radius: 4px;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  color: var(--hanji-dim);
+  transition: border-color 0.4s var(--ease), color 0.4s var(--ease);
+}
+.pz-loupe-goal-box {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--brass-dim);
+  border-radius: 2px;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--brass-dim);
+}
+.pz-loupe-goal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pz-loupe-goal.is-on { border-color: var(--brass); color: var(--hanji); }
+.pz-loupe-goal.is-on .pz-loupe-goal-box { border-color: var(--brass); color: var(--brass); }
+
+/* 황동 반짝임 — 첫 흔적 자리 */
+.pz-loupe-spark { position: absolute; width: 0; height: 0; pointer-events: none; }
+.pz-loupe-spark i {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  background:
+    linear-gradient(var(--brass), var(--brass)) center / 2px 18px no-repeat,
+    linear-gradient(var(--brass), var(--brass)) center / 18px 2px no-repeat;
+  border-radius: 50%;
+  opacity: 0;
+  animation: pz-loupe-spark 2.4s var(--ease) 0.8s infinite;
+}
+@keyframes pz-loupe-spark {
+  0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  18% { opacity: 0.95; transform: scale(1) rotate(45deg); }
+  40% { opacity: 0; transform: scale(0.5) rotate(90deg); }
+}
+
+/* 스미는 흔적(surface.soft) — 테두리 선을 빼고, 반투명 음영 위로 바탕 결이 지나가게 */
+.pz-loupe-stage.is-soft .pz-loupe-glyph :not(.pz-loupe-f-0) { stroke: none; }
+.pz-loupe-stage.is-soft .pz-loupe-glyph .pz-loupe-f-0 { stroke-opacity: 0.35; }
+.pz-loupe-stage.is-soft .pz-loupe-glyph { opacity: 0.72; filter: blur(0.6px); }
+/* 검게 죽은 은: 스며도 먹빛이 살아 있게 */
+.pz-loupe-stage.is-soft .pz-loupe-glyph.pz-loupe-g-tarnish { opacity: 0.94; }
+.pz-loupe-stage.is-soft .pz-loupe-marks { z-index: 0; }
+.pz-loupe-stage.is-soft .pz-loupe-grain { z-index: 1; }
+
+/* 움직임 줄이기 */
+.pz-loupe-stage.is-rm *,
+.pz-loupe-pad.is-rm * {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pz-loupe-stage *,
+  .pz-loupe-pad * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
