@@ -180,7 +180,7 @@ export function installPuzzleShell(G) {
     // 문밖의 기척: 소리 하나 · 창호지 쪽을 스치는 등롱 빛 · 한 줄 경고 · 6초 동안 낮은 심장 소리
     const dread = () => {
       if (dreadDone || solved || scope.dead) return;
-      if (G.sheetOpen) { dreadTimer = scope.timeout(dread, 2000); return; }
+      if (G.held()) { dreadTimer = scope.timeout(dread, 2000); return; }
       // 지금 떠 있는 줄(왜 틀렸는지 · 무엇을 보았는지)을 다 읽고 난 뒤에 온다
       const reading = (G.sayUntil || 0) - Date.now();
       if (reading > 0) { dreadTimer = scope.timeout(dread, reading + 500); return; }

@@ -103,7 +103,7 @@ export function installLamp(G) {
     const relight = () => {
       els.btnLamp.classList.remove('j-lamp-invite');
       els.lampLabel.textContent = LABEL_LAMP;
-      G.note('');
+      G.note('', 'cut'); // '기척이 멀어졌다.'는 곧장 거둔다 — 무대가 줄어드는 동안 궤짝 위로 흐려지며 끌려가지 않게
       G.setLamp(true);
       G.go(node.next);
     };
@@ -177,7 +177,7 @@ export function installLamp(G) {
         haptics: G.haptics,
         reducedMotion: G.reduced,
         timeScale: G.turbo ? 0.02 : 1,
-        isPaused: () => G.sheetOpen,
+        isPaused: () => G.held(),
         onCaughtStart: () => {
           caughtLock = G.lock();
           scope.add(() => { if (caughtLock) { caughtLock(); caughtLock = null; } });
@@ -272,7 +272,7 @@ export function installLamp(G) {
         root.classList.remove('j-patrolling', 'j-hiding', 'j-caught', 'j-caught-line', 'j-still-listen');
         els.btnLamp.classList.remove('j-lamp-invite');
         els.lampLabel.textContent = LABEL_LAMP;
-        G.note('');
+        G.note('', 'cut');
         if (!G.lamp.on) G.setLamp(true, true);
       });
       G.setTap(null);

@@ -399,11 +399,16 @@ function seamPath(x0, y0, x1, y1, rand) {
 const FW = 48;                  // 열 지도(가로 칸)
 const FH = 36;                  // 열 지도(세로 칸)
 const FLAME_LIFT = 46;          // 불꽃은 손가락보다 이만큼 위에 있다(px)
-const HEAT_RATE = 2.3;          // 불꽃 바로 위에서 1초에 드러나는 양
+const HEAT_RATE = 2.8;          // 불꽃 바로 위에서 1초에 드러나는 양
 const VIS = 0.5;                // 이 값을 넘은 칸은 '보인다'
 const COOL = 0.07;              // 덜 드러난 칸이 식는 속도(1초당)
 const TEMP_TAU = 1.4;           // 종이 온도가 식는 시간 상수(초)
-const SCORCH_AT = 1.0;          // 이 온도를 넘으면 눋는다(가만히 1.7초쯤)
+const SCORCH_AT = 1.15;         // 이 온도를 넘으면 눋는다(가만히 2.4초쯤)
+const HEAT_R = 0.075;           // 불기운이 닿는 폭(종이 폭의 몫) — 22~32px
+const HEAT_R_MIN = 22;
+const HEAT_R_MAX = 32;
+const DWELL_SPREAD = 0.7;       // 제자리에 대고 있으면 불기운이 둘레로 번진다 — 폭이 최대 1.7배까지
+const DWELL_FULL = 1.4;         // 그만큼 번지는 데 걸리는 시간(초)
 const SCORCH_BLOCK = 0.8;       // 눌은 뒤 불이 물러나 있는 시간(초)
 const SCORCH_MAX = 12;
 const GLYPH_ADV = 1.06;         // 숨은 글씨 한 자의 폭(글자 크기 대비)
@@ -1122,6 +1127,8 @@ export function mount(ctx) {
     const marks = [];
     let blockUntil = 0;
     let clock = 0;                               // 조작 시간(초)
+    let dwell = 0;                               // 불꽃이 한자리에 머문 시간(초) — 길수록 불기운이 둘레로 번진다
+    const anchor = { x: 0, y: 0 };               // 머무는지 재는 기준 자리
     let rafId = 0;
     let lastTs = 0;
     let frameNo = 0;
@@ -1485,7 +1492,7 @@ export function mount(ctx) {
     // ── 한 박자 ──
     function applyHeat(dt) {
       const p = hs.paper;
-      const sigma = clamp(p.w * 0.064, 19, 27);
+      const sigma = clamp(p.w * HEAT_R, HEAT_R_MIN, HEAT_R_MAX) * (1 + DWELL_SPREAD * clamp(dwell / DWELL_FULL, 0, 1));
       const cw = p.w / FW;
       const chh = p.h / FH;
       const fx = flame.x - p.x;
@@ -1521,7 +1528,7 @@ export function mount(ctx) {
     function closeness() {
       const fx = flame.x - hs.paper.x;
       const fy = flame.y - hs.paper.y;
-      const touch = clamp(hs.paper.w * 0.064, 19, 27);
+      const touch = clamp(hs.paper.w * HEAT_R, HEAT_R_MIN, HEAT_R_MAX);
       let best = Infinity;
       for (const ln of lines) {
         if (ln.read) continue;
@@ -1539,6 +1546,7 @@ export function mount(ctx) {
         buildChar();
       }
       temp.fill(0);
+      dwell = 0;
       blockUntil = clock + SCORCH_BLOCK;
       sfx('flame');
       buzz('warning');
@@ -1651,6 +1659,9 @@ export function mount(ctx) {
       flame.lit += ((ptr.down ? 1 : 0) - flame.lit) * (reduced ? 1 : 1 - Math.exp(-dt * 10));
       const travelling = Math.hypot(tx - flame.x, ty - flame.y) > 0.6 || Math.abs((ptr.down ? 1 : 0) - flame.lit) > 0.02;
       const blocked = clock < blockUntil;
+      // 손가락이 한자리(반경 7px)에 머무는 동안 dwell 이 쌓이고, 움직이면 빠르게 풀린다
+      if (ptr.down && !blocked && Math.hypot(tx - anchor.x, ty - anchor.y) < 7) dwell += dt;
+      else { anchor.x = tx; anchor.y = ty; dwell = Math.max(0, dwell - dt * 4); }
       if (ptr.down && !blocked && !finishing && Math.hypot(tx - flame.x, ty - flame.y) < 26) applyHeat(dt);
       near(ptr.down && !blocked && !finishing ? closeness() : 0);
       if (finishing && !finished) develop(dt);

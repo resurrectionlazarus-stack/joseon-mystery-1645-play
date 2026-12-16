@@ -58,7 +58,15 @@ export function installTitle(G) {
     host.appendChild(head);
     const menu = el('div', 'j-title-menu');
     const hasRun = G.store.hasRun() && !!G.chapterMap[S().chapter];
-    const fresh = button('j-btn ' + (hasRun ? 'j-quiet' : 'j-primary'), '처음부터');
+    // 한 번 끝까지 본 뒤: 5막의 마지막 선택(chapter.replayNode)으로 곧장 갈 수 있다
+    const last = G.chapters[G.chapters.length - 1];
+    const cleared = !!(S().epilogueSeen || (last && S().finished.indexOf(last.id) >= 0));
+    const canReplay = !!(cleared && last && last.replayNode && last.nodes[last.replayNode]);
+    // 멈춘 자리가 마지막 선택이거나 그 뒤(엔딩 · 에필로그)면 '이어하기'는 본 끝을 다시 펼칠 뿐이다 —
+    // 그때(와 이어할 밤이 없을 때)는 '마지막 선택 다시 하기'가 첫 단추, '막 고르기'가 그다음이다
+    const atEnd = hasRun && canReplay && S().chapter === last.id && G.pastLastChoice();
+    const replayLead = canReplay && (!hasRun || atEnd);
+    const fresh = button('j-btn ' + (hasRun || replayLead ? 'j-quiet' : 'j-primary'), '처음부터');
     const startFresh = () => { G.newGame(); };
     onTap(fresh, () => {
       if (!hasRun) { startFresh(); return; }
@@ -71,22 +79,23 @@ export function installTitle(G) {
       });
     });
     let cont = null;
-    if (hasRun) {
+    let again = null;
+    if (replayLead) {
+      again = button('j-btn j-primary', '마지막 선택 다시 하기');
+      menu.appendChild(again);
+    }
+    if (hasRun && !atEnd) {
       cont = button('j-btn j-primary', '이어하기');
       const m = /^ch(\d)$/.exec(String(G.store.data.chapter || ''));
       if (m) { cont.classList.add('j-btn-stack'); cont.appendChild(el('span', 'j-btn-sub', m[1] + '막, 멈춘 자리에서')); }
       onTap(cont, () => G.resume());
       menu.appendChild(cont);
     }
-    menu.appendChild(fresh);
-    const acts = button('j-btn j-quiet', '막 고르기');
+    const acts = button('j-btn ' + (replayLead ? '' : 'j-quiet'), '막 고르기');
     onTap(acts, actMenu);
-    menu.appendChild(acts);
-    // 한 번 끝까지 본 뒤에만: 5막의 마지막 선택(chapter.replayNode)으로 곧장 간다
-    const last = G.chapters[G.chapters.length - 1];
-    const cleared = S().epilogueSeen || (last && S().finished.indexOf(last.id) >= 0);
-    if (cleared && last && last.replayNode && last.nodes[last.replayNode]) {
-      const again = button('j-btn j-quiet', '마지막 선택 다시 하기');
+    if (replayLead) { menu.appendChild(acts); menu.appendChild(fresh); } else { menu.appendChild(fresh); menu.appendChild(acts); }
+    if (canReplay) {
+      if (!again) { again = button('j-btn j-quiet', '마지막 선택 다시 하기'); menu.appendChild(again); }
       const replay = () => G.startChapter(last.id, { at: last.replayNode });
       onTap(again, () => {
         // 새 판을 걷는 중이면 멈춘 자리가 사라진다 — 먼저 묻는다
@@ -99,13 +108,15 @@ export function installTitle(G) {
           onYes: replay,
         });
       });
-      menu.appendChild(again);
     }
     host.appendChild(menu);
+    // 끝까지 본 뒤: 몇 갈래의 끝을 보았는지 — 단추 아래 흐린 한 줄
+    const e5 = cleared ? fiveEndings() : null;
+    if (e5) host.appendChild(el('p', 'j-title-endings', '기록된 결말 ' + e5.seen + ' / ' + e5.total));
     host.appendChild(el('p', 'j-title-note', FICTION_NOTE));
     G.setStepper(() => {
       if (G.sheetOpen && G.confirmYes) { G.confirmYes(); return; }
-      if (cont) cont.click(); else fresh.click();
+      if (replayLead) again.click(); else if (cont) cont.click(); else fresh.click();
     });
   };
 
@@ -144,7 +155,7 @@ export function installTitle(G) {
     const foot = el('div', 'j-acts-foot');
     const e5 = fiveEndings();
     if (e5 && (S().finished.indexOf('ch5') >= 0 || S().epilogueSeen)) {
-      foot.appendChild(el('span', 'j-acts-endings', '본 결말 ' + e5.seen + '/' + e5.total));
+      foot.appendChild(el('span', 'j-acts-endings', '기록된 결말 ' + e5.seen + ' / ' + e5.total));
     }
     const back = button('j-btn j-quiet', '돌아간다');
     onTap(back, mainMenu);

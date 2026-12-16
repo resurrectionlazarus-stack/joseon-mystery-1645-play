@@ -1,5 +1,5 @@
 // 엔진 보조 — 박자 재생기와 이야기 노드 러너(line, record, choice, hub, clue, branch, ending).
-import { el, clear, button, putSvg, typewriter, fitText, px } from './ui.js';
+import { el, clear, button, putSvg, markWait, typewriter, fitText, px } from './ui.js';
 import { breakLines, unbreakLines } from './linebreak.js';
 import { sealSvg } from './seal.js';
 import { beatsOf, plainText, renderMarkup } from './gloss.js';
@@ -403,13 +403,17 @@ export function installStory(G) {
       G.setStepper(null);
       els.story.classList.add('j-fade');
       G.after(scope, 700, () => { stopVisual(); onExpire(); });
-    }, () => G.sheetOpen || G.adOpen);
+    }, G.held);
     return { stop() { ticker.stop(); stopVisual(); } };
   };
 
-  // ── 6초 결단(choice.quick). 심지가 오른쪽에서부터 타 들어가고 심장이 빨라진다. 시트 · 광고가 열린 동안은 멈춘다. ──
+  // ── 6초 결단(choice.quick). 심지가 오른쪽에서부터 타 들어가고 심장이 빨라진다. 시트 · 쉼표 · 풀이 말풍선이 열린 동안은 멈춘다. ──
+  // 심지는 6초보다 짧지 않고, 글 속도를 '느리게'로 둔 손에게는 한 배 반 길게 탄다(라벨 · 뜻 한 줄을 읽을 시간).
+  const QUICK_MIN = 6;
+  const QUICK_SLOW = 1.5;
   G.startQuick = (seconds, scope, onExpire) => {
-    const duration = Math.max(2, Number(seconds) || 6) * 1000;
+    const slow = (S().settings && S().settings.speed) === 0;
+    const duration = Math.max(QUICK_MIN, Number(seconds) || QUICK_MIN) * (slow ? QUICK_SLOW : 1) * 1000;
     const from = performance.now() + LIST_GUARD_MS; // 단추가 손을 받기 시작할 때부터 심지가 탄다
     let stage = 0;
     els.quick.classList.add('on');
@@ -441,7 +445,7 @@ export function installStory(G) {
       G.setTap(null);
       G.setStepper(null);
       onExpire();
-    }, () => G.sheetOpen || G.adOpen || performance.now() < from);
+    }, () => G.held() || performance.now() < from);
     return { stop() { ticker.stop(); stopVisual(); } };
   };
 
@@ -676,5 +680,6 @@ export function installStory(G) {
   G.clueArt = (host, clueId, withLabel) => {
     const info = G.clues[clueId];
     putSvg(host, G.svg(info && info.asset ? info.asset : '', { label: !!withLabel }), 'contain');
+    markWait(host);
   };
 }

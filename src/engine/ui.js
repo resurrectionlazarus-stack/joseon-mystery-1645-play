@@ -87,6 +87,24 @@ export function whenReady(host, cb, maxMs) {
   else { pre.onload = go; pre.onerror = go; }
 }
 
+// 작은 그림 칸(궤짝 · 보상 종이 · 무대의 물건 카드): 그림을 다 받기 전에는 칸 바탕에 흐린 먹 자국과 황동 마름모를 깔아 둔다(main.css .j-art-wait) —
+// 첫 로드에 빈 먹 상자로 뜨지 않게. 그림이 다 받아져 그려지면 걷는다. 받지 못하면 그대로 둔다(그 위에 다른 그림이 대신 선다).
+export function markWait(host) {
+  if (!host || !host.querySelector) return;
+  host.classList.remove('j-art-wait');
+  const im = host.querySelector('image');
+  const url = im ? im.getAttribute('href') || im.getAttribute('xlink:href') || '' : '';
+  if (!url || typeof Image !== 'function') return;
+  const pre = new Image();
+  pre.src = url;
+  if (pre.complete && pre.naturalWidth) return;
+  host.classList.add('j-art-wait');
+  const off = () => { if (host.querySelector('image') === im) host.classList.remove('j-art-wait'); };
+  im.addEventListener('load', off, { once: true });
+  if (typeof pre.decode === 'function') pre.decode().then(off, () => {});
+  else pre.onload = off;
+}
+
 export function fallbackSvg(assetId) {
   const safe = String(assetId || '').replace(/[^\w\-가-힣 ]/g, '').slice(0, 40);
   return '<svg xmlns="' + SVG_NS + '" viewBox="0 0 200 200">' +

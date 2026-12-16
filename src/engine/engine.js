@@ -97,6 +97,8 @@ export function createGame(opts) {
   };
   G.setStepper = (fn) => { G.stepper = typeof fn === 'function' ? fn : null; };
   G.isIdle = () => busy === 0 && !!G.stepper;
+  // 손이 이야기 밖에 가 있는 동안(시트 · 처음 한 번의 설명 · 쉼표 · 풀이 말풍선): 6초 결단 · 새벽 선 · 순찰 · 기척의 시계가 멈춘다
+  G.held = () => !!(G.sheetOpen || G.adOpen || (G.pop && G.pop.isOpen));
   G.ms = (x) => (G.turbo ? Math.min(x, 20) : x);
   G.after = (scope, ms, fn) => {
     const release = G.lock();
@@ -254,6 +256,7 @@ export function createGame(opts) {
   // 노드에 들어설 때 그 노드(뒤 박자의 scene · show 포함)와 세 걸음 안의 노드가 쓸 그림을 미리 받아 풀어 둔다.
   const warmed = new Map();   // 경로 → Image(붙잡아 두어 풀어 둔 그림이 버려지지 않게, 최근 48장)
   const ASSET_ID = /^(bg|cg|char|obj|doc|tex|sil|prop)_\w+$/;
+  const warmClue = (id) => { const k = G.clues[id]; if (k && k.asset && ASSET_ID.test(k.asset)) warmUrl(G.art.imageUrl(k.asset)); };
   const warmUrl = (url, onLost) => {
     if (!url || warmed.has(url) || typeof Image !== 'function') return;
     try {
@@ -281,6 +284,7 @@ export function createGame(opts) {
           if (typeof v === 'string') {
             if (ASSET_ID.test(v)) warmUrl(G.art.imageUrl(v));
             else if (ch.nodes[v] && !seen.has(v)) { seen.add(v); nq.push(v); }
+            else if (G.clues[v]) warmClue(v); // 궤짝에 넣는 순간의 작은 그림(clue 노드)
           } else if (Array.isArray(v)) v.forEach(dig);
           else if (v && typeof v === 'object') Object.keys(v).forEach((k) => { if (k !== 'caught') dig(v[k]); });
         };
@@ -289,11 +293,14 @@ export function createGame(opts) {
         if (pz) {
           G.warmPuzzle(pz.type);
           if (pz.type === 'scale') G.warmProps(PROP_ART);
+          if (pz.reward && Array.isArray(pz.reward.clues)) pz.reward.clues.forEach(warmClue); // 풀린 뒤의 보상 종이
         }
       });
       q = nq;
     }
   };
+  // 궤짝에 든 것의 그림 — 막에 들어서거나 이어 열 때, 손이 쉬는 사이에 받아 둔다(궤짝의 작은 칸이 빈 먹 상자로 뜨지 않게)
+  const warmChest = () => onIdle(() => { try { S().clues.slice(-24).forEach(warmClue); } catch (e) { /* 미리 받기는 덤이다 */ } });
   try { if (typeof G.art.register === 'function') G.art.register(BUILTIN_ASSETS); } catch (e) { G.warn('art.register: ' + e.message); }
   chapters.forEach((c) => {
     try { if (c.assets && typeof G.art.register === 'function') G.art.register(c.assets); } catch (e) { G.warn('art.register ' + c.id + ': ' + e.message); }
@@ -548,6 +555,8 @@ export function createGame(opts) {
     const ch = G.chapter;
     const data = S();
     const target = ch && ch.nodes[data.lastSafe] ? data.lastSafe : ch.start;
+    // 들킨 장면: 그 노드가 제 장면(caught)을 가졌으면 그것, 아니면 막의 장면 — 노드를 떠나기 전에 읽어 둔다
+    const beats = G.node && Array.isArray(G.node.caught) && G.node.caught.length ? G.node.caught : ch.caught;
     // 되감을 자리의 상태로 먼저 저장해 둔다 — 도중에 앱을 닫아도 다시 들킨 채로 열리지 않게
     const snap = data.snaps[target];
     data.sus = Math.min(snap ? snap.s || 0 : 0, SUS_MAX - 2);
@@ -563,7 +572,7 @@ export function createGame(opts) {
     if (G.setEyes) G.setEyes(SUS_MAX, { show: true });
     G.heart(144);
     G.fx('sting');
-    G.playBeats(ch.caught, {}, () => {
+    G.playBeats(beats, {}, () => {
       G.heart(0);
       // 되감기 직전에만: 문짝이 맞닿고 주홍 문틈 하나만 남는다 — 빗장이 걸리는 소리 뒤에 되감긴다(그동안 손은 잠긴다)
       G.root.classList.add('j-shut-on');
@@ -663,6 +672,7 @@ export function createGame(opts) {
     leaveTitle();
     setChapter(ch);
     G.enterNode(at);
+    warmChest();
   };
 
   // 멈춘 자리가 마지막 선택이거나 그 뒤(엔딩)인가
@@ -708,6 +718,7 @@ export function createGame(opts) {
     if (data.scene) G.setScene(data.scene, true);
     const id = ch.nodes[data.node] ? data.node : (ch.nodes[data.lastSafe] ? data.lastSafe : ch.start);
     G.enterNode(id);
+    warmChest();
   };
 
   // ── 조립 ──
@@ -719,7 +730,7 @@ export function createGame(opts) {
   installPuzzleShell(G);
   installTitle(G);
   const baseToTitle = G.toTitle;
-  G.toTitle = () => { G.save(); ambNow = 'night'; G.heartOn = false; G.root.classList.remove('j-cinematic'); baseToTitle(); };
+  G.toTitle = () => { G.save(); ambNow = 'night'; G.heartOn = false; G.root.classList.remove('j-cinematic'); G.cutStage(); baseToTitle(); };
   G.applySettings();
 
   // ── 화면 굳히기: 길게 누르기 메뉴, 핀치, 더블탭 확대, 고무줄 스크롤 차단 ──

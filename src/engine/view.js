@@ -1,6 +1,6 @@
 // 엔진 보조 — 화면 뼈대(#stage / #panel)와 무대 연출. 둘의 비율은 장면마다 다르다(G.syncStage, 숫자는 main.css '무대 비율').
 // installView(G) 가 G.els 와 무대 함수들을 단다.
-import { el, clear, button, putSvg, whenReady, fitText, px } from './ui.js';
+import { el, clear, button, putSvg, markWait, whenReady, fitText, px } from './ui.js';
 import { renderMarkup, createPopover } from './gloss.js';
 import { breakLines, unbreakLines } from './linebreak.js';
 import { ensoSvg, sealSvg } from './seal.js';
@@ -166,7 +166,8 @@ export function installView(G) {
   const mkDock = (cls, icon, label, medal) => {
     const b = button('j-dock-btn ' + cls, '');
     const ico = el('span', medal ? 'j-medal' : 'j-dock-ico');
-    if (medal) ico.appendChild(el('span', 'j-medal-halo'));
+    // 광배는 제 숨(j-halo-sway)을 쉬고, 그것을 싼 겹(.j-medal-glow)이 선택지가 서 있는 동안 빛을 낮춘다(main.css)
+    if (medal) { const glow = el('span', 'j-medal-glow'); glow.appendChild(el('span', 'j-medal-halo')); ico.appendChild(glow); }
     const art = el('span', 'j-dock-art');
     art.innerHTML = icon;
     ico.appendChild(art);
@@ -347,6 +348,7 @@ export function installView(G) {
     const id = assetId || null;
     if (id === showNow) return;
     showNow = id;
+    show.style.transform = ''; // 한 줄을 비켜 올렸던 앞 카드의 자리는 새 카드에 물려주지 않는다
     show.classList.remove('on', 'j-rise'); // 인물(j-show-por)이었다면 사라지는 동안에도 인물의 모습 그대로
     syncPair();
     if (!id) return;
@@ -355,12 +357,14 @@ export function installView(G) {
     const isPor = !!meta && meta.kind === 'char';
     const card = el('div', 'j-show-card');
     putSvg(card, G.svg(id, { label: !isPor }), 'contain');
+    if (!isPor) markWait(card);
     show.appendChild(card);
     show.classList.toggle('j-show-por', isPor);
     whenReady(card, () => {
       if (showNow !== id) return;
       void show.offsetWidth;
       show.classList.add('on');
+      if (say.classList.contains('on')) liftShow(); // 한 줄이 떠 있는 사이에 선 카드도 그 위로
     });
   };
   G.riseShow = () => { show.classList.remove('j-rise'); void show.offsetWidth; show.classList.add('j-rise'); };
@@ -377,6 +381,23 @@ export function installView(G) {
       void bust.offsetWidth;
       makeRoom(() => bust.classList.add('on'));
     });
+  };
+
+  // 장면이 통째로 바뀌는 자리(처음 화면으로): 인물 · 카드 · 사료 종이를 흐려지게 두지 않고 곧장 거둔다 —
+  // 표제 그림이 깔리는 동안 앞 장면의 인물(저하의 흉상 등)이 그 뒤로 비치지 않게
+  G.cutStage = () => {
+    const nodes = [bust, show, record];
+    showNow = null;
+    bustNow = null;
+    show.classList.remove('j-yield', 'j-rise');
+    show.style.transform = '';
+    nodes.forEach((n) => {
+      try { if (typeof n.getAnimations === 'function') n.getAnimations({ subtree: true }).forEach((a) => a.cancel()); } catch (e) { /* 옛 브라우저 */ }
+      n.style.transition = 'none';
+      n.classList.remove('on');
+    });
+    void root.offsetWidth;
+    nodes.forEach((n) => { n.style.transition = ''; });
   };
 
   // ── 사료 카드 / 엔딩 카드 ──
@@ -566,13 +587,35 @@ export function installView(G) {
 
   // ── 무대 아래 가장자리의 한 줄(퍼즐의 ctx.say · 의심이 찰 때 · 걷힐 때 · 들켜 되감긴 뒤) ──
   let sayTimer = 0;
+  // 한 줄이 뜬 동안: 무대에 놓인 물건 카드(이름표가 카드 아래 끝에 있다)를 그 한 줄 위로 비켜 올린다.
+  // 계기('의심')와 한 줄 사이에 다 들지 않으면 그만큼 작게. layout 값으로 재서 비율이 미끄러지는 중에도 흔들리지 않는다(transform 만)
+  const unliftShow = () => { show.style.transform = ''; };
+  const liftShow = () => {
+    unliftShow();
+    const card = show.firstChild;
+    if (G.mode !== 'story' || !show.classList.contains('on') || show.classList.contains('j-show-por') || show.classList.contains('j-yield')) return;
+    if (!card || !card.offsetHeight) return;
+    const top0 = inner.offsetTop + show.offsetTop;
+    const B = top0 + show.offsetHeight;                   // 카드가 줄고 느는 기준(.j-show 아래 가운데, main.css)
+    const ct = top0 + card.offsetTop;
+    const cb = ct + card.offsetHeight;
+    const eyesOn = root.classList.contains('j-eyes-on') && eyes.classList.contains('show');
+    const base = root.dataset.stageMode === 'cg' ? 1 : eyesOn ? 0.86 : 1;
+    const floor = say.offsetTop + 6;                      // 한 줄의 위끝(먹 번짐이 아직 옅은 자리)
+    const ceil = eyesOn ? eyes.offsetTop + eyes.offsetHeight + 6 : top0;
+    const s = Math.max(0.5, Math.min(base, (floor - ceil) / Math.max(1, cb - ct)));
+    const lift = B + (cb - B) * s - floor;
+    if (lift <= 1) return;
+    show.style.transform = 'translateY(' + (-lift).toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
+  };
   const showSay = (len) => {
     say.classList.add('on');
     clearTimeout(sayTimer);
+    liftShow();
     // 폰에서 끝까지 읽을 틈: 짧은 줄은 2.6초, 긴 줄은 글자 수만큼 더 머문다(최대 5초)
     const ms = Math.min(5000, Math.max(2600, 900 + len * 110));
     G.sayUntil = Date.now() + ms;
-    sayTimer = setTimeout(() => { say.classList.remove('on'); unwarn(); }, ms);
+    sayTimer = setTimeout(() => { say.classList.remove('on'); unwarn(); unliftShow(); }, ms);
   };
   G.say = (line) => {
     if (!line) return;
@@ -625,13 +668,22 @@ export function installView(G) {
     if (k === eyeDots.length - 1) warnTimer = setTimeout(() => eyes.classList.add('j-warn'), at);
     return at;
   };
-  G.hushSay = () => { clearTimeout(sayTimer); say.classList.remove('on'); unwarn(); };
+  G.hushSay = () => { clearTimeout(sayTimer); say.classList.remove('on'); unwarn(); unliftShow(); };
 
   // ── 패널 위쪽의 낮은 한 줄(등잔 안내 등) ──
   let noteTimer = 0;
+  // holdMs: 생략하면 2.4초, 0 이면 거둘 때까지. 빈 줄 + 'cut' 이면 흐려지지 않고 곧장 거둔다(무대가 미끄러지기 직전)
   G.note = (line, holdMs) => {
     clearTimeout(noteTimer);
-    if (!line) { note.classList.remove('on'); return; }
+    if (!line) {
+      if (holdMs === 'cut' && note.classList.contains('on')) {
+        note.classList.add('j-cut');
+        note.classList.remove('on');
+        void note.offsetWidth;
+        note.classList.remove('j-cut');
+      } else note.classList.remove('on');
+      return;
+    }
     note.textContent = String(line);
     note.classList.add('on');
     if (holdMs !== 0) noteTimer = setTimeout(() => note.classList.remove('on'), holdMs || 2400);

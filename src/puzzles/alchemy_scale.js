@@ -1315,12 +1315,15 @@ export function mount(ctx) {
     sources.forEach((x) => {
       const cell = h('div', 'pz-scale-sample');
       flag(cell, 'data-tint', TINTS.indexOf(x.tint) >= 0 ? x.tint : 'clear');
+      // 병 그림과 그 아래 이름이 한 단추다 — 이름을 눌러도 붓는다
       const b = h('button', 'pz-scale-bowl');
       b.type = 'button';
       b.setAttribute('aria-label', josa(x.label, '을', '를') + ' 사발에 붓는다');
-      b.appendChild(flaskArt.cloneNode(true));
+      const shelf = h('span', 'pz-scale-flask-shelf');
+      shelf.appendChild(flaskArt.cloneNode(true));
+      b.appendChild(shelf);
+      b.appendChild(h('span', 'pz-scale-sample-label', x.label));
       cell.appendChild(b);
-      cell.appendChild(h('span', 'pz-scale-sample-label', x.label));
       row.appendChild(cell);
       nodes.set(x.id, { cell, b });
       tap(b, () => pour(x));
@@ -1767,11 +1770,17 @@ export function mount(ctx) {
     wrap.appendChild(box);
 
     const actions = h('div', 'pz-scale-actions');
+    flag(actions, 'data-three', true);
+    // 접시 비우기: 양쪽 접시의 병을 한 번에 약합으로 — 하나씩 세 번 눌러 돌려보내지 않게(저울질 셈에는 들지 않는다)
+    const btnC = button('접시 비우기', 'ghost');
+    btnC.setAttribute('data-narrow', '');
     const btnA = button('저울질');
     const btnB = button('하나를 짚는다', 'ghost');
+    actions.appendChild(btnC);
     actions.appendChild(btnA);
     actions.appendChild(btnB);
     wrap.appendChild(actions);
+    tap(btnC, emptyPans);
     tap(btnA, () => (st.pick ? leavePick() : weigh()));
     tap(btnB, () => (st.pick ? nameIt() : enterPick(false)));
 
@@ -1811,6 +1820,8 @@ export function mount(ctx) {
       setText(btnB.firstChild, st.pick ? '이것이다' : '하나를 짚는다');
       flag(btnB, 'data-kind', st.pick ? 'seal' : 'ghost');
       flag(btnB, 'data-dim', st.pick && !st.sel);
+      btnC.hidden = st.pick;
+      flag(btnC, 'data-dim', !on_('left').length && !on_('right').length);
     }
     // red: 가려낸 하나의 번호(없으면 0)
     function heap(side, nums, red) {
@@ -1828,6 +1839,16 @@ export function mount(ctx) {
     function clearPans() {
       for (let n = 1; n <= N; n += 1) st.place[n] = 'tray';
       st.weighed = false;
+    }
+    function emptyPans() {
+      if (S.done || st.busy || st.pick) return;
+      if (!on_('left').length && !on_('right').length) { say('접시는 이미 비어 있다.'); hap('tick'); return; }
+      clearPans();
+      sfx('tick');
+      hap('light');
+      sync();
+      refreshStage();
+      setBeam(0, 0);
     }
 
     function tapPill(n) {

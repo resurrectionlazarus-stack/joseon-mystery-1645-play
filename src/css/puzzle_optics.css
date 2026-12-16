@@ -152,7 +152,7 @@
 
 /* ── 참고 카드: 접으면 왼쪽 가장자리의 서표, 펴면 stage 가득 ── */
 .pz-optics-slip {
-  position: absolute; left: 5px; top: 9px; width: 20px; max-height: calc(100% - 18px); box-sizing: border-box;
+  position: absolute; z-index: 2; left: 5px; top: 9px; width: 20px; max-height: calc(100% - 18px); box-sizing: border-box;
   padding: 8px 0 13px; background: var(--hanji); color: var(--ink); overflow: hidden;
   writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap;
   font-size: 11px; line-height: 20px; letter-spacing: 0.12em;
@@ -168,14 +168,15 @@
 .pz-optics-slip-text { vertical-align: middle; }
 .pz-optics-stage.is-reading .pz-optics-slip { opacity: 0; transform: translate3d(-6px, 0, 0); }
 
+/* 카드는 렌즈(제 겹을 가진 시야) 위의 제 겹에 — 펴면 불투명한 한지, 손잡이를 끄는 동안은 통째로 비켜 준다(반쯤 비치지 않게) */
 .pz-optics-card {
-  position: absolute; inset: 6px; box-sizing: border-box; display: flex; flex-direction: column;
+  position: absolute; z-index: 3; inset: 6px; box-sizing: border-box; display: flex; flex-direction: column;
   padding: 9px 13px 9px; background: var(--hanji); color: var(--ink); border-radius: 2px; overflow: hidden;
   opacity: 0; transform: translate3d(-10px, 0, 0);
   transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
 }
 .pz-optics-card.is-open { opacity: 1; transform: none; }
-.pz-optics-card.is-open.is-ghost { opacity: 0.06; }
+.pz-optics-card.is-open.is-ghost { opacity: 0; }
 .pz-optics-card::before {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.16;
   background-image: repeating-linear-gradient(0deg, transparent 0, transparent 3px, var(--hanji-dim) 3px, var(--hanji-dim) 4px);

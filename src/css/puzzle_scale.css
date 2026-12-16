@@ -217,6 +217,13 @@
 .pz-scale-btn[data-kind="seal"]::after { border-color: var(--hanji-faint); }
 .pz-scale-btn[data-kind="seal"] .pz-scale-btn-text { color: var(--hanji); }
 .pz-scale-btn[data-dim] { opacity: 0.38; }
+.pz-scale-btn[hidden] { display: none; }
+/* 작은 곁 단추(접시 비우기): 글 길이만큼만 — 두 주 단추의 자리를 줄이지 않게 */
+.pz-scale-btn[data-narrow] { flex: 0 0 auto; padding: 0 11px; }
+.pz-scale-actions[data-three] { gap: 6px; }
+.pz-scale-actions[data-three] .pz-scale-btn-text { letter-spacing: 0.06em; text-indent: 0.06em; }
+.pz-scale-actions[data-three] .pz-scale-btn[data-narrow] { padding: 0 9px; }
+.pz-scale-btn[data-narrow] .pz-scale-btn-text { font-size: calc(12.5px * var(--pz-scale-u)); letter-spacing: 0.04em; text-indent: 0.04em; }
 .pz-scale-btn[data-press] { transform: scale(0.975); opacity: 0.8; }
 .pz-scale-pad[data-locked] .pz-scale-actions { opacity: 0.4; transition: opacity 0.4s var(--ease); }
 
@@ -294,7 +301,13 @@
 .pz-scale-sample[data-poured] .pz-scale-flask { transform: rotate(-8deg); opacity: 0.62; }
 .pz-scale-sample[data-poured] .pz-scale-flask-fill { transform: scaleY(0.84); }
 .pz-scale-sample[data-poured] .pz-scale-sample-label { color: var(--brass); }
-.pz-scale-flasks .pz-scale-bowl { min-height: calc(76px * var(--pz-scale-u)); }
+.pz-scale-flasks .pz-scale-bowl { min-height: 0; padding: 0; border-bottom: 0; }
+/* 병이 선 선반(밑줄)은 그림 둘레에만, 이름은 그 아래 — 둘이 한 단추 */
+.pz-scale-flask-shelf {
+  box-sizing: border-box; align-self: stretch; min-height: calc(76px * var(--pz-scale-u));
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: calc(4px * var(--pz-scale-u)) 0 calc(5px * var(--pz-scale-u)); border-bottom: 1px solid var(--brass-faint);
+}
 
 /* ── (나) 천칭: 접시 띠와 추 상자 ── */
 .pz-scale-pans { flex: 1.25 1 0; min-height: 0; display: flex; gap: calc(8px * var(--pz-scale-u)); }

@@ -45,6 +45,8 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
   --stage-patrol: 56%;   /* 야경 순찰 */
   --stage-inspect: 40%;  /* 퍼즐 · 뒤지기 목록 · 처음 화면 */
   --stage-h: var(--stage-normal); --bust-h: 74%; --bust-h2: 58%; --card-h2: 70%; --por-h: 94%; --bust-x: 2%; --bust-x2: -5%;
+  /* 화면 아래 끝의 여백: 안전 영역(홈 막대)이 있으면 그만큼, 없는 화면(브라우저 · 홈 단추 폰)에서도 8px 은 띄운다 */
+  --pad-b: max(var(--safe-bottom), 8px);
 }
 #app[data-stage-mode="cg"] { --stage-h: var(--stage-cg); --bust-h: 56%; --bust-h2: 46%; --card-h2: 48%; --por-h: 57%; --bust-x: -6%; }
 #app[data-stage-mode="patrol"] { --stage-h: var(--stage-patrol); }
@@ -189,6 +191,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
   padding: 18px 22px 12px; transition: opacity 0.5s var(--ease);
 }
 .j-story.j-fade { opacity: 0; }
+.j-story.j-has-list { padding-bottom: 20px; }
 .j-textbox { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
 .j-has-list .j-textbox { flex: 0 0 auto; max-height: 42%; }
 /* 화자 이름표 — 굵게 · 인물마다 제 빛. 대사 몸은 칠하지 않는다(오래 읽기 어렵다). 주홍은 '의심'의 색이라 쓰지 않는다. */
@@ -268,13 +271,16 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-btn { justify-content: center; text-align: center; }
 
 .j-note {
-  position: absolute; left: 16px; right: 16px; bottom: calc(78px + var(--safe-bottom)); z-index: 8;
-  padding: 7px 12px; font-size: var(--text-small); line-height: 1.5; color: var(--hanji);
-  background: rgba(19, 19, 22, 0.94); border-left: 2px solid var(--brass-dim);
+  position: absolute; left: 16px; right: 16px; bottom: calc(80px + var(--pad-b)); z-index: 8;
+  padding: 8px 12px; text-align: center;
+  font-size: var(--text-small); line-height: 1.5; letter-spacing: 0.04em; color: var(--hanji-dim);
+  background: radial-gradient(ellipse 62% 100% at 50% 50%, rgba(10, 10, 12, 0.88) 0%, rgba(10, 10, 12, 0.6) 55%, rgba(10, 10, 12, 0) 100%);
   opacity: 0; transform: translateY(4px); pointer-events: none;
   transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
 }
 .j-note.on { opacity: 1; transform: translateY(0); }
+/* 거둘 때는 곧장 — 무대 비율이 바뀌며 패널이 미끄러지는 동안 도크(궤짝) 위로 끌려 내려가지 않게 */
+.j-note.j-cut { transition: none; }
 
 .j-dawn { position: absolute; left: 0; right: 0; top: -1px; height: 3px; z-index: 9; background: var(--teal-light); opacity: 0; transition: opacity 0.4s var(--ease); pointer-events: none; }
 .j-dawn.on { opacity: 1; }
@@ -291,7 +297,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 /* 도크: 궤짝 · 등잔 · 수첩 — 테두리 없는 나무 선반. 위에 양 끝이 어둠으로 흐려지는 황동 실선 하나 */
 .j-dock {
   position: relative; z-index: 3; flex: 0 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 6px;
-  height: calc(62px + var(--safe-bottom)); padding: 0 22px calc(5px + var(--safe-bottom));
+  height: calc(60px + var(--pad-b)); padding: 0 22px calc(4px + var(--pad-b));
   background: linear-gradient(180deg, rgba(212, 163, 89, 0.045), rgba(212, 163, 89, 0) 46%), var(--ink);
 }
 .j-dock::before {
@@ -322,6 +328,9 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
   transition: transform 0.14s var(--ease), box-shadow 0.4s var(--ease);
 }
 .j-medal .j-dock-art { position: absolute; left: 5px; top: 4px; width: 42px; height: 42px; transition: opacity 0.5s var(--ease); }
+.j-medal-glow { position: absolute; inset: 0; z-index: -1; pointer-events: none; transition: opacity 0.4s var(--ease), transform 0.4s var(--ease); }
+/* 선택지가 서 있는 동안 등잔빛은 받침 둘레로 낮게 — 마지막 카드 위로 번지지 않게 */
+.j-story.j-has-list ~ .j-dock .j-medal-glow { opacity: 0.3; transform: scale(0.7); }
 .j-medal-halo {
   position: absolute; left: -26px; top: -30px; right: -26px; bottom: -22px; border-radius: 50%; pointer-events: none; z-index: -1;
   background: radial-gradient(circle at 50% 46%, rgba(232, 190, 120, 0.34) 0%, rgba(212, 163, 89, 0.16) 34%, rgba(212, 163, 89, 0) 66%);
@@ -334,12 +343,14 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-lamp-ring { position: absolute; top: -5px; left: -5px; right: -5px; bottom: -5px; border: 1.5px solid var(--brass); border-radius: 50%; opacity: 0; pointer-events: none; }
 
 /* 처음 화면 */
-.j-titlepanel { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding: 4px 24px calc(18px + var(--safe-bottom)); }
+.j-titlepanel { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding: 4px 24px calc(18px + var(--pad-b)); }
 .j-title-head { text-align: center; margin: auto 0; padding-bottom: 6px; }
 .j-title-small { color: var(--brass); font-size: var(--text-small); letter-spacing: 0.42em; padding-left: 0.42em; line-height: 1.6; }
 .j-title-large { margin: 4px 0 0; font-weight: 600; font-size: clamp(25px, 7.6vw, 34px); line-height: 1.3; letter-spacing: 0.02em; color: var(--hanji); }
 .j-title-flavour { margin: 12px auto 0; max-width: 21em; text-wrap: balance; color: var(--hanji-dim); font-size: var(--text-small); line-height: 1.7; }
 .j-title-menu { flex: 0 0 auto; display: flex; flex-direction: column; gap: 9px; }
+.j-title-endings { flex: 0 0 auto; margin: 12px 0 0; text-align: center; font-family: var(--font-ui); font-size: 12px; line-height: 1.4; letter-spacing: 0.12em; color: var(--brass); opacity: 0.7; }
+.j-title-endings + .j-title-note { margin-top: 6px; }
 .j-title-note { flex: 0 0 auto; margin: 12px 0 0; text-align: center; font-family: var(--font-ui); font-size: 12px; line-height: 1.5; color: var(--hanji-dim); opacity: 0.72; }
 .j-acts-head { text-align: center; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.3em; padding: 2px 0 8px; }
 .j-acts-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; scrollbar-width: none; touch-action: pan-y; overscroll-behavior: contain; }
@@ -361,7 +372,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-acts-endings { flex: 0 0 auto; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.08em; }
 
 /* 퍼즐 셸: 머리줄 52px + pad */
-.j-pz { --pzhead-h: 52px; position: relative; display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding-bottom: var(--safe-bottom); }
+.j-pz { --pzhead-h: 52px; position: relative; display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding-bottom: var(--pad-b); }
 .j-pzhead { position: relative; z-index: 25; flex: 0 0 var(--pzhead-h); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hanji-faint); container-type: inline-size; }
 #app .j-pzhint {
   flex: 0 0 auto; min-width: 58px; height: 44px; padding: 0 12px; background: transparent;
@@ -453,7 +464,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-scrim.on { opacity: 0.62; }
 .j-sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-height: 60%; display: flex; flex-direction: column;
-  padding-bottom: var(--safe-bottom); background: var(--ink-2); border-top: 1px solid var(--brass-dim); border-radius: 14px 14px 0 0;
+  padding-bottom: var(--pad-b); background: var(--ink-2); border-top: 1px solid var(--brass-dim); border-radius: 14px 14px 0 0;
   transform: translateY(103%); transition: transform 0.32s var(--ease-out);
 }
 .j-sheet.on { transform: translateY(0); }
@@ -463,7 +474,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-sheet-title:empty { display: none; }
 .j-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 18px 6px; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .j-sheet-body::-webkit-scrollbar { display: none; }
-.j-sheet-foot { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px 18px 12px; }
+.j-sheet-foot { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px 18px 14px; }
 .j-sheet-foot:empty { display: none; }
 .j-sheet-foot .j-btn { flex: 1 1 0; min-height: 46px; }
 .j-sheet-confirm .j-sheet-foot { flex-direction: column; }
@@ -474,6 +485,14 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-chest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; padding-bottom: 6px; }
 #app .j-chest-cell { display: flex; flex-direction: column; gap: 5px; min-height: 44px; padding: 0; background: none; border: 0; text-align: center; transition: opacity 0.2s var(--ease), transform 0.12s var(--ease); }
 .j-chest-thumb { display: block; width: 100%; aspect-ratio: 1 / 1; border: 1px solid var(--brass-dim); border-radius: 3px; overflow: hidden; background: var(--ink); }
+/* 그림을 아직 다 받지 못한 작은 칸(ui.js markWait): 빈 먹 상자 대신 흐린 청록 먹 자국 + 가운데 황동 마름모. 그림이 그려지면 걷힌다 */
+#app .j-art-wait {
+  background-color: var(--ink-2);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 8 32 20 20 32 8 20Z' fill='none' stroke='%23D4A359' stroke-opacity='.55' stroke-width='1.2'/%3E%3Cpath d='M20 15 25 20 20 25 15 20Z' fill='%239E2A2B' fill-opacity='.75'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 50% 50%, rgba(30, 45, 47, 0.95) 0%, rgba(30, 45, 47, 0.4) 44%, rgba(30, 45, 47, 0) 72%);
+  background-repeat: no-repeat; background-position: center; background-size: 26% auto, 100% 100%;
+}
 .j-chest-name { display: block; font-size: 11.5px; line-height: 1.35; color: var(--hanji); }
 .j-zoom { position: relative; height: clamp(136px, 26vh, 240px); overflow: hidden; border: 1px solid var(--brass-dim); border-radius: 3px; background: var(--ink); touch-action: none; }
 .j-zoom-art { position: absolute; top: 0; left: 0; right: 0; bottom: 0; transition: transform 0.25s var(--ease); }
@@ -525,7 +544,8 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 #app.j-pz-live .j-pzwrap { display: block; }
 #app.j-pz-live .j-stage-inner { opacity: 0; }
 #app[data-mode="ending"] .j-dock, #app[data-mode="ending"] .j-note { display: none; }
-#app[data-mode="ending"] .j-story { padding-bottom: calc(16px + var(--safe-bottom)); }
+#app[data-mode="ending"] .j-story { padding-bottom: calc(22px + var(--pad-b)); }
+#app[data-mode="ending"] .j-list { gap: 12px; }
 #app[data-mode="ending"] .j-has-list .j-textbox { max-height: 0; }
 
 /* 낮은 화면(iPhone SE 1세대 등) */
@@ -534,8 +554,8 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
   .j-choice, .j-btn { min-height: 46px; padding: 7px 12px; }
   .j-title-menu { gap: 7px; }
   .j-title-flavour { margin-top: 8px; }
-  .j-title-note { margin-top: 8px; }
-  .j-titlepanel { padding: 2px 20px calc(12px + var(--safe-bottom)); }
+  .j-title-note, .j-title-endings { margin-top: 8px; }
+  .j-titlepanel { padding: 2px 20px calc(12px + var(--pad-b)); }
   .j-cluegain-name { font-size: calc(var(--text-body) + 3px); }
   .j-pzs { padding: 10px 14px 8px; }
   .j-pzs-prompt { margin-bottom: 7px; line-height: 1.5; }
@@ -649,7 +669,8 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-eyes.show[data-k="2"], .j-eyes.show[data-k="3"] { opacity: 1; }
 /* 칸이 찰 때(.j-hot, 1.6초) · 처음 한 번의 설명 동안(.j-lit)은 칸 수와 상관없이 가장 밝다 */
 .j-eyes.show.j-hot, .j-eyes.show.j-lit { opacity: 1; }
-.j-app:not([data-mode="story"]) .j-eyes { opacity: 0; }
+/* 이야기 밖(퍼즐 · 순찰 · 막 끝 · 처음 화면)에서는 곧장 사라진다 — 0.4초 동안 퍼즐 왼쪽 위(루페 · 촛불 제목 · 서표 · 초상)에 겹쳐 남지 않게 */
+#app:not([data-mode="story"]) .j-eyes, #app.j-pz-live .j-eyes { opacity: 0; visibility: hidden; transition: none; }
 
 /* '의심' 글자: 먹 한 겹 + 짙은 주홍 한 겹을 포개 두고 opacity 로 바꿔 낀다(색 전환 애니메이션 없음) */
 .j-eyes-label {
@@ -900,6 +921,11 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 
 /* ── 8. 좁은 화면(SE, 높이 700px 이하) ─────────────────────────────────── */
 @media (max-height: 700px) {
+  .j-story { padding-top: 13px; gap: 8px; }
+  .j-has-list .j-textbox { max-height: 36%; }
+  .j-list { gap: 6px; }
+  .j-list:not(.j-list-grid) .j-choice { min-height: 44px; padding: 5px 12px; line-height: 1.36; }
+  .j-list:not(.j-list-grid) .j-choice-hint { font-size: 12px; line-height: 1.34; }
   .j-spot-line { font-size: 16.5px; line-height: 1.66; }
   .j-spot-note-b .j-spot-line, .j-spot-note-q .j-spot-line { font-size: 14.5px; line-height: 1.62; }
   .j-say.j-say-sus { padding-top: 32px; }
