@@ -273,6 +273,7 @@ export const chapter = {
     c1_006: {
       type: 'line',
       checkpoint: true,
+      voice: 'vo_eunuch_announce',
       show: 'char_eunuch_kim',
       text: [
         { s: '김 내관', t: '[[침의]]가 왔사옵니다.', p: 'char_eunuch_kim', after: '늙은 [[내관]]이 문 곁에 비켜섰다. 눈은 바닥에 있었다.' },
