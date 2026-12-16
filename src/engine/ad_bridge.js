@@ -121,7 +121,7 @@ function showNative(type, grant, dismiss) {
     handles.splice(0).forEach((h) => {
       try {
         if (h && typeof h.remove === 'function') h.remove();
-        else if (h && typeof h.then === 'function') h.then((x) => x && x.remove && x.remove()).catch(() => {});
+        else if (h && typeof h.then === 'function') h.then((x) => x && x.remove && x.remove()).catch(() => { /* 이미 떼어진 귀다 */ });
       } catch (e) { /* 리스너 해제 실패는 무시한다 */ }
     });
   };

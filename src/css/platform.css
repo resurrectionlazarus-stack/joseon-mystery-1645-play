@@ -89,6 +89,19 @@
 }
 .pf-ad-bar.pf-ad-bar-full { transform: scaleX(1); }
 
+/* 게임을 다 받지 못했을 때(index.html) — 빈 먹빛 화면 대신 다시 펼칠 길 하나 */
+#boot {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+  padding: 24px; text-align: center; background: var(--ink); color: var(--hanji);
+  font-family: var(--font-serif); line-height: 1.75; word-break: keep-all;
+}
+#boot[hidden] { display: none; }
+#boot button {
+  min-width: 160px; min-height: 48px; padding: 0 20px; font: inherit; color: var(--brass);
+  background: var(--brass-faint); border: 1px solid var(--brass); border-radius: var(--radius);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pf-pulse #app,
   .pf-pulse-heavy #app { animation: none; }

@@ -1,7 +1,9 @@
 // 연단술 천칭 · 은비녀 시약 — type 'scale' (docs/CONTRACT.md §6.3, §7.5)
 // 단계는 reagent → mix → balance → oddball 순서로, 설정에 있는 것만 차례로 진행한다.
 // mix(두 물 섞기): 내 손으로 병을 한 사발에 붓고 은수저를 담근다. 홀로는 희고, 둘이 만나면 은이 죽는다.
-// 다른 모듈을 들여오지 않는다. 소리·햅틱·그림은 ctx로 받는다. 모듈 최상위에서는 DOM을 만지지 않는다.
+// 들여오는 것은 순수 도우미(validate.js)뿐이다. 소리·햅틱·그림은 ctx로 받는다. 모듈 최상위에서는 DOM을 만지지 않는다.
+
+import { isObj, isText, isInt, isPosInt, has, uniq, sameSet, outside, charCount, show } from './validate.js';
 
 export const TYPE = 'scale';
 
@@ -20,19 +22,7 @@ const LIMIT = { unit: 4, prompt: 64, sourceLabel: 10, toolLabel: 10, sampleLabel
 // 순수 도우미 (Node 안전)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function isText(v) { return typeof v === 'string' && v.trim().length > 0; }
-function isInt(v) { return typeof v === 'number' && Number.isInteger(v); }
-function isPosInt(v) { return isInt(v) && v > 0; }
-function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined; }
-function uniq(list) { return new Set(list).size === list.length; }
-function show(v) { try { return JSON.stringify(v); } catch (e) { return String(v); } }
 function phasesOf(config) { return isObj(config) ? PHASE_ORDER.filter((p) => isObj(config[p])) : []; }
-function sameSet(a, b) {
-  if (!Array.isArray(a) || !Array.isArray(b) || !uniq(a) || !uniq(b) || a.length !== b.length) return false;
-  const set = new Set(b);
-  return a.every((x) => set.has(x));
-}
 
 // ── balance ──
 
@@ -187,7 +177,7 @@ function validateReagent(r, errs) {
   if (!isObj(r)) { errs.push('reagent: 객체여야 한다'); return false; }
   let ok = true;
   ok = needText(errs, r.prompt, 'reagent.prompt', LIMIT.prompt) && ok;
-  if (has(r, 'mark') && (!isText(r.mark) || Array.from(r.mark).length > 2)) {
+  if (has(r, 'mark') && (!isText(r.mark) || charCount(r.mark) > 2)) {
     errs.push('reagent.mark: 표시 도장의 글자(1~2자)여야 한다 (현재 ' + show(r.mark) + ')');
     ok = false;
   }
@@ -200,7 +190,7 @@ function validateReagent(r, errs) {
     ok = false;
   }
   if (!Array.isArray(r.samples)) { errs.push('reagent.samples: 배열이어야 한다'); return false; }
-  if (r.samples.length < 3 || r.samples.length > 4) { errs.push('reagent.samples: 3~4개여야 한다 (현재 ' + r.samples.length + '개)'); ok = false; }
+  if (outside(r.samples.length, 3, 4)) { errs.push('reagent.samples: 3~4개여야 한다 (현재 ' + r.samples.length + '개)'); ok = false; }
   const ids = [];
   let samplesOk = true;
   r.samples.forEach((s, i) => {
@@ -241,7 +231,7 @@ function validateMix(m, errs) {
   ok = needText(errs, m.deadNote, 'mix.deadNote', LIMIT.note) && ok;
   if (has(m, 'deadCaption')) ok = needText(errs, m.deadCaption, 'mix.deadCaption', 18) && ok;
   if (!Array.isArray(m.sources)) { errs.push('mix.sources: 배열이어야 한다'); return false; }
-  if (m.sources.length < 2 || m.sources.length > 3) { errs.push('mix.sources: 2~3개여야 한다 (현재 ' + m.sources.length + '개)'); ok = false; }
+  if (outside(m.sources.length, 2, 3)) { errs.push('mix.sources: 2~3개여야 한다 (현재 ' + m.sources.length + '개)'); ok = false; }
   const ids = [];
   m.sources.forEach((x, i) => {
     const at = 'mix.sources[' + i + ']';
@@ -266,7 +256,7 @@ function validateBalance(b, errs) {
   }
   if (has(b, 'bothPans') && typeof b.bothPans !== 'boolean') { errs.push('balance.bothPans: true 또는 false여야 한다 (현재 ' + show(b.bothPans) + ')'); ok = false; }
   if (!Array.isArray(b.weights)) { errs.push('balance.weights: 배열이어야 한다'); return false; }
-  if (b.weights.length < 2 || b.weights.length > 6) { errs.push('balance.weights: 2~6개여야 한다 (현재 ' + b.weights.length + '개)'); ok = false; }
+  if (outside(b.weights.length, 2, 6)) { errs.push('balance.weights: 2~6개여야 한다 (현재 ' + b.weights.length + '개)'); ok = false; }
   const ids = [];
   b.weights.forEach((w, i) => {
     const at = 'balance.weights[' + i + ']';
@@ -285,10 +275,10 @@ function validateBalance(b, errs) {
 function validateOddball(o, errs) {
   if (!isObj(o)) { errs.push('oddball: 객체여야 한다'); return false; }
   let ok = true;
-  if (!isInt(o.items) || o.items < 3 || o.items > 27) { errs.push('oddball.items: 3~27 사이의 정수여야 한다 (현재 ' + show(o.items) + ')'); ok = false; }
+  if (!isInt(o.items) || outside(o.items, 3, 27)) { errs.push('oddball.items: 3~27 사이의 정수여야 한다 (현재 ' + show(o.items) + ')'); ok = false; }
   ok = needText(errs, o.itemLabel, 'oddball.itemLabel', LIMIT.itemLabel) && ok;
   if (o.odd !== 'heavy' && o.odd !== 'light') { errs.push('oddball.odd: heavy|light 가운데 하나여야 한다 (현재 ' + show(o.odd) + ')'); ok = false; }
-  if (!isInt(o.maxWeighings) || o.maxWeighings < 1 || o.maxWeighings > 3) { errs.push('oddball.maxWeighings: 1~3 사이의 정수여야 한다 (현재 ' + show(o.maxWeighings) + ')'); ok = false; }
+  if (!isInt(o.maxWeighings) || outside(o.maxWeighings, 1, 3)) { errs.push('oddball.maxWeighings: 1~3 사이의 정수여야 한다 (현재 ' + show(o.maxWeighings) + ')'); ok = false; }
   if (ok && Math.pow(3, o.maxWeighings) < o.items) {
     errs.push('oddball: 저울질 ' + o.maxWeighings + '번으로는 ' + o.items + '개를 가릴 수 없다 (3^maxWeighings >= items 여야 한다)');
     ok = false;
@@ -687,77 +677,131 @@ function rowXs(k, step) {
   return xs;
 }
 
-// 접시 위의 황동 추. t: 0(가장 가벼운 추) ~ 1(가장 무거운 추). A: 그린 추(가장 무거운 추 크기로 그린 것을 줄여 쓴다)
-function stageWeight(x, label, t, A) {
+// ── 접시 위의 것들 ──
+// 한 번 만든 노드를 계속 쓴다: 올리고 내릴 때는 속성(자리)만 고치고 접시 사이로 옮겨 단다.
+function setAttrs(node, attrs) {
+  Object.keys(attrs).forEach((k) => { if (attrs[k] === null) node.removeAttribute(k); else node.setAttribute(k, attrs[k]); });
+}
+function svgEl(doc, tag, attrs, kids) {
+  const node = doc.createElementNS(SVGNS, tag);
+  setAttrs(node, attrs);
+  (kids || []).forEach((kid) => node.appendChild(kid));
+  return node;
+}
+const imageEl = (doc, url) => svgEl(doc, 'image', { href: url, preserveAspectRatio: 'xMidYMid meet' });
+const placeImage = (node, x, y, size) => setAttrs(node, { x: f(x), y: f(y), width: f(size), height: f(size) });
+// 글자가 자리보다 길면 좁혀 쓴다
+const squeeze = (wide, room) => (wide > room ? { textLength: f(room), lengthAdjust: 'spacingAndGlyphs' } : { textLength: null, lengthAdjust: null });
+
+// 황동 추. t: 0(가장 가벼운 추) ~ 1(가장 무거운 추). url: 그린 추(가장 무거운 추 크기로 그린 것을 줄여 쓴다)
+function weightToken(doc, label, t, url) {
   const hgt = 11 + 8 * t;
-  if (A) {
+  const text = svgEl(doc, 'text', { class: 'pz-scale-tok-text' + (url ? ' pz-scale-tok-text-art' : '') });
+  text.textContent = label;
+  if (url) {
     const k = (hgt + 7.3) / 26.3;
     const b = PROP_RIG.prop_weight.box;
-    const squeezeA = emWidth(label) * 6.6 > 12 * k ? ' textLength="' + f(12 * k) + '" lengthAdjust="spacingAndGlyphs"' : '';
-    return '<g class="pz-scale-tok">' + propImage(A.prop_weight, x + b[0] * k, FLOOR - (FLOOR - b[1]) * k, b[2] * k) +
-      '<text class="pz-scale-tok-text pz-scale-tok-text-art" x="' + f(x) + '" y="' + f(FLOOR - 10 * k + 2.4) + '"' + squeezeA + '>' + esc(label) + '</text></g>';
+    const img = imageEl(doc, url);
+    setAttrs(text, Object.assign({ y: f(FLOOR - 10 * k + 2.4) }, squeeze(emWidth(label) * 6.6, 12 * k)));
+    return {
+      node: svgEl(doc, 'g', { class: 'pz-scale-tok' }, [img, text]),
+      move(x) {
+        placeImage(img, x + b[0] * k, FLOOR - (FLOOR - b[1]) * k, b[2] * k);
+        text.setAttribute('x', f(x));
+      },
+    };
   }
   const top = FLOOR - hgt;
-  const body = 'M' + f(x - 8) + ' ' + FLOOR + 'L' + f(x - 7) + ' ' + f(top + 2.5) + 'Q' + f(x - 7) + ' ' + f(top) + ' ' + f(x - 4.5) + ' ' + f(top) +
-    'H' + f(x + 4.5) + 'Q' + f(x + 7) + ' ' + f(top) + ' ' + f(x + 7) + ' ' + f(top + 2.5) + 'L' + f(x + 8) + ' ' + FLOOR + 'Z';
-  const squeeze = emWidth(label) * 6.6 > 13.4 ? ' textLength="13.4" lengthAdjust="spacingAndGlyphs"' : '';
-  return '<g class="pz-scale-tok">' +
-    '<path class="pz-scale-brassfill" d="M' + f(x - 2) + ' ' + f(top) + 'v-3.2h4v3.2z"/>' +
-    '<circle class="pz-scale-brassfill" cx="' + f(x) + '" cy="' + f(top - 4.6) + '" r="2.7"/>' +
-    '<path class="pz-scale-brassfill" d="' + body + '"/>' +
-    '<text class="pz-scale-tok-text" x="' + f(x) + '" y="' + f(FLOOR - hgt / 2 + 2.4) + '"' + squeeze + '>' + esc(label) + '</text></g>';
+  const neck = svgEl(doc, 'path', { class: 'pz-scale-brassfill' });
+  const knob = svgEl(doc, 'circle', { class: 'pz-scale-brassfill', cy: f(top - 4.6), r: '2.7' });
+  const body = svgEl(doc, 'path', { class: 'pz-scale-brassfill' });
+  setAttrs(text, Object.assign({ y: f(FLOOR - hgt / 2 + 2.4) }, squeeze(emWidth(label) * 6.6, 13.4)));
+  return {
+    node: svgEl(doc, 'g', { class: 'pz-scale-tok' }, [neck, knob, body, text]),
+    move(x) {
+      neck.setAttribute('d', 'M' + f(x - 2) + ' ' + f(top) + 'v-3.2h4v3.2z');
+      knob.setAttribute('cx', f(x));
+      body.setAttribute('d', 'M' + f(x - 8) + ' ' + FLOOR + 'L' + f(x - 7) + ' ' + f(top + 2.5) + 'Q' + f(x - 7) + ' ' + f(top) + ' ' + f(x - 4.5) + ' ' + f(top) +
+        'H' + f(x + 4.5) + 'Q' + f(x + 7) + ' ' + f(top) + ' ' + f(x + 7) + ' ' + f(top + 2.5) + 'L' + f(x + 8) + ' ' + FLOOR + 'Z');
+      text.setAttribute('x', f(x));
+    },
+  };
 }
 
-// 접시 위의 잴 것(붉은 환, 그림이 있으면 검은콩 무더기)
-function stageSubject(x, A) {
-  if (A && A.prop_beans) { const b = PROP_RIG.prop_beans.box; return '<g class="pz-scale-tok">' + propImage(A.prop_beans, x + b[0], b[1], b[2]) + '</g>'; }
-  return '<g class="pz-scale-tok"><circle class="pz-scale-pillred" cx="' + f(x) + '" cy="' + f(FLOOR - 7.4) + '" r="7.4"/>' +
-    '<path class="pz-scale-pillshine" d="M' + f(x - 4.6) + ' ' + f(FLOOR - 9.4) + 'A5.4 5.4 0 0 1 ' + f(x - 0.8) + ' ' + f(FLOOR - 12.6) + '"/></g>';
+// 잴 것(붉은 환, 그림이 있으면 검은콩 무더기)
+function subjectToken(doc, url) {
+  if (url) {
+    const b = PROP_RIG.prop_beans.box;
+    const img = imageEl(doc, url);
+    return { node: svgEl(doc, 'g', { class: 'pz-scale-tok' }, [img]), move(x) { placeImage(img, x + b[0], b[1], b[2]); } };
+  }
+  const ball = svgEl(doc, 'circle', { class: 'pz-scale-pillred', cy: f(FLOOR - 7.4), r: '7.4' });
+  const shine = svgEl(doc, 'path', { class: 'pz-scale-pillshine' });
+  return {
+    node: svgEl(doc, 'g', { class: 'pz-scale-tok' }, [ball, shine]),
+    move(x) {
+      ball.setAttribute('cx', f(x));
+      shine.setAttribute('d', 'M' + f(x - 4.6) + ' ' + f(FLOOR - 9.4) + 'A5.4 5.4 0 0 1 ' + f(x - 0.8) + ' ' + f(FLOOR - 12.6));
+    },
+  };
 }
 
-function loadBalance(tokens, A) {
+// 한 접시의 추를 올린 순서대로 늘어놓는다. 옮겨 단 노드는 떠오르는 움직임(pz-scale-tok-in)을 다시 탄다.
+function layTokens(host, tokens) {
   const k = tokens.length;
-  if (!k) return '';
   const xs = rowXs(k, k <= 4 ? 17.5 : 60 / (k - 1));
-  return tokens.map((tk, i) => (tk.kind === 'subject' ? stageSubject(xs[i], A) : stageWeight(xs[i], tk.label, tk.t, A && A.prop_weight ? A : null))).join('');
+  tokens.forEach((tk, i) => { tk.move(xs[i]); host.appendChild(tk.node); });
 }
 
-// 접시 위에 쌓인 번호 붙은 알
-function loadPills(nums, redOne, A) {
-  const k = nums.length;
-  if (!k) return '';
+// 번호 붙은 알 k개를 접시에 쌓는 자리. vial: 그린 병(6차)은 누운 병이라 둥근 환보다 납작하다 —
+// 병 너비를 환 지름의 1.5배로 잡고, 한 줄에 셋씩 쌓는다
+function pillHeap(k, vial) {
   const r = k <= 4 ? 7.2 : k <= 9 ? 6.3 : 5.5;
-  // 그린 병(6차)은 누운 병이라 둥근 환보다 납작하다 — 병 너비를 환 지름의 1.5배로 잡고, 한 줄에 셋씩 쌓는다
-  const vial = !!(A && A.prop_vial);
   const vs = vial ? (3 * r) / 0.95 : 0;           // 병 캔버스 한 변(병 너비 ≈ 캔버스의 95%)
   const vh = vs * 0.4;                            // 병의 높이(캔버스의 약 40%)
   const step = vial ? vs * 0.95 + 0.8 : 2 * r + 0.8;
+  const spots = [];
   let width = Math.max(1, Math.floor(70 / step));
-  let out = '';
-  let i = 0;
-  let row = 0;
-  while (i < k) {
-    const n = Math.min(width, k - i);
-    const xs = rowXs(n, step);
+  for (let row = 0; spots.length < k; row += 1) {
     const y = vial ? FLOOR - vh / 2 - row * vh * 0.92 : FLOOR - r - row * r * 1.74;
-    for (let j = 0; j < n; j += 1) {
-      const num = nums[i + j];
-      if (A && A.prop_vial) {
-        const b = PROP_RIG.prop_vial.box;
-        const k2 = vs / b[2];
-        out += '<g class="pz-scale-tok">' + (num === redOne ? '<ellipse class="pz-scale-pickring" cx="' + f(xs[j]) + '" cy="' + f(y) + '" rx="' + f(vs * 0.55) + '" ry="' + f(vh * 0.75) + '"/>' : '') +
-          propImage(A.prop_vial, xs[j] + b[0] * k2, y + b[1] * k2, b[2] * k2) +
-          '<text class="pz-scale-pill-num pz-scale-pill-num-art" x="' + f(xs[j]) + '" y="' + f(y + r * 0.36) + '" font-size="' + f(r * 1.04) + '">' + num + '</text></g>';
-        continue;
-      }
-      out += '<g class="pz-scale-tok"><circle class="' + (num === redOne ? 'pz-scale-pillred' : 'pz-scale-pillplain') + '" cx="' + f(xs[j]) + '" cy="' + f(y) + '" r="' + f(r) + '"/>' +
-        '<text class="pz-scale-pill-num" x="' + f(xs[j]) + '" y="' + f(y + r * 0.36) + '" font-size="' + f(r * 1.04) + '">' + num + '</text></g>';
-    }
-    i += n;
-    row += 1;
+    rowXs(Math.min(width, k - spots.length), step).forEach((x) => spots.push([x, y]));
     width = Math.max(1, width - 1);
   }
-  return out;
+  return { r, vs, vh, spots };
+}
+
+// 번호 붙은 알(그림이 있으면 누운 병)
+function pillToken(doc, num, url) {
+  const text = svgEl(doc, 'text', { class: 'pz-scale-pill-num' + (url ? ' pz-scale-pill-num-art' : '') });
+  text.textContent = String(num);
+  const body = url ? imageEl(doc, url) : svgEl(doc, 'circle', { class: 'pz-scale-pillplain' });
+  const node = svgEl(doc, 'g', { class: 'pz-scale-tok' }, [body, text]);
+  const b = PROP_RIG.prop_vial.box;
+  let ring = null;
+  return {
+    node,
+    // red: 가려낸 하나(붉게, 그린 병은 붉은 테를 두른다)
+    move(x, y, heap, red) {
+      if (url) {
+        const k = heap.vs / b[2];
+        placeImage(body, x + b[0] * k, y + b[1] * k, b[2] * k);
+        if (red && !ring) ring = node.insertBefore(svgEl(doc, 'ellipse', { class: 'pz-scale-pickring' }), body);
+        if (ring) setAttrs(ring, { cx: f(x), cy: f(y), rx: f(heap.vs * 0.55), ry: f(heap.vh * 0.75) });
+      } else setAttrs(body, { class: red ? 'pz-scale-pillred' : 'pz-scale-pillplain', cx: f(x), cy: f(y), r: f(heap.r) });
+      setAttrs(text, { x: f(x), y: f(y + heap.r * 0.36), 'font-size': f(heap.r * 1.04) });
+    },
+  };
+}
+
+// 이름표(무대 오른쪽 종이쪽지)의 글 한두 줄. spans: 미리 만들어 둔 tspan 둘
+function writeSlip(spans, label) {
+  const lines = twoLines(label);
+  const size = lines.length > 1 ? 9 : 10;
+  spans.forEach((span, i) => {
+    const line = lines[i] || '';
+    span.textContent = line;
+    setAttrs(span, Object.assign({ x: '268', y: lines.length > 1 ? (i === 0 ? '159.6' : '171.4') : '165.6', 'font-size': String(size) }, squeeze(emWidth(line) * size, 68)));
+  });
 }
 
 // 조작부의 황동 추(그림이 있으면 그린 추를 무게만큼 줄여서)
@@ -826,6 +870,14 @@ export function mount(ctx) {
   const sfx = (name) => { try { if (ctx.audio && typeof ctx.audio.sfx === 'function') ctx.audio.sfx(name); } catch (e) { /* 소리는 없어도 된다 */ } };
   const hap = (kind) => { try { if (ctx.haptics && typeof ctx.haptics[kind] === 'function') ctx.haptics[kind](); } catch (e) { /* 떨림은 없어도 된다 */ } };
   const say = (text) => { try { if (text && typeof ctx.say === 'function') ctx.say(text); } catch (e) { /* 독백 영역이 없어도 된다 */ } };
+  // 머리줄의 '손이 할 일' 한 줄(셸이 받아 준다 — 없어도 된다). 손놀림이 바뀔 때만 보낸다. 첫 줄은 설정의 guide 가 앞선다.
+  let guided = '';
+  const guide = (text) => {
+    if (text === guided) return;
+    const first = !guided;
+    guided = text;
+    if (ctx.guide && !(first && isText(config.guide))) ctx.guide(text);
+  };
   const still = () => reduced || S.fast;
 
   function later(fn, ms) {
@@ -862,9 +914,27 @@ export function mount(ctx) {
     if (text !== undefined && text !== null) node.textContent = text;
     return node;
   }
+  // 달라진 것만 쓴다 — 같은 값을 다시 쓰면 브라우저가 스타일을 또 잰다
   function flag(node, name, value) {
-    if (value === false || value === null || value === undefined || value === '') node.removeAttribute(name);
-    else node.setAttribute(name, value === true ? '1' : String(value));
+    const next = value === false || value === null || value === undefined || value === '' ? null : value === true ? '1' : String(value);
+    if (node.getAttribute(name) === next) return;
+    if (next === null) node.removeAttribute(name);
+    else node.setAttribute(name, next);
+  }
+  function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+  // 켜져 있던 움직임을 처음부터 다시 돌린다(꺼져 있었으면 강제로 다시 재지 않는다)
+  function replay(node, name) {
+    if (node.hasAttribute(name)) {
+      node.removeAttribute(name);
+      void node.getBoundingClientRect();
+    }
+    node.setAttribute(name, '1');
+  }
+  // 그림 마크업 → 노드. 짓는 순간(mount · 단계가 열릴 때)에만 쓴다. 그 뒤로는 만든 노드의 글자 · 속성 · transform만 고친다.
+  function stamp(markup) {
+    const tpl = doc.createElement('template');
+    tpl.innerHTML = markup;
+    return doc.importNode(tpl.content, true);
   }
   // 누름 → 뗌이 같은 자리에서 끝났을 때만 fn. 포인터를 붙잡아 손가락이 미끄러져도 놓치지 않는다.
   function tap(node, fn) {
@@ -901,24 +971,25 @@ export function mount(ctx) {
   }
   function shake(node) {
     if (still()) return;
-    flag(node, 'data-shake', false);
-    void node.offsetWidth;
-    flag(node, 'data-shake', true);
+    replay(node, 'data-shake');
     later(() => flag(node, 'data-shake', false), 460);
   }
-  // 자리를 옮긴 노드를 옛 자리에서 새 자리로 미끄러뜨린다(FLIP, transform만)
-  function glide(node, first) {
-    node.style.transition = 'none';
-    node.style.transform = '';
-    if (still()) { node.style.transition = ''; return; }
-    const last = node.getBoundingClientRect();
-    const dx = first.left + first.width / 2 - (last.left + last.width / 2);
-    const dy = first.top + first.height / 2 - (last.top + last.height / 2);
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) { node.style.transition = ''; return; }
-    node.style.transform = 'translate(' + f(dx) + 'px,' + f(dy) + 'px)';
-    void node.offsetWidth;
-    node.style.transition = '';
-    node.style.transform = '';
+  // 자리를 옮긴 노드들을 옛 자리에서 새 자리로 미끄러뜨린다(FLIP, transform만). 읽기와 쓰기를 모아 한 번씩만 재게 한다.
+  function glide(firsts) {
+    firsts.forEach((first, node) => { node.style.transition = 'none'; node.style.transform = ''; });
+    if (!still()) {
+      const moves = [];
+      firsts.forEach((first, node) => {
+        const last = node.getBoundingClientRect();
+        const dx = first.left + first.width / 2 - (last.left + last.width / 2);
+        const dy = first.top + first.height / 2 - (last.top + last.height / 2);
+        if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moves.push([node, dx, dy]);
+      });
+      moves.forEach((m) => { m[0].style.transform = 'translate(' + f(m[1]) + 'px,' + f(m[2]) + 'px)'; });
+      if (moves.length) void moves[0][0].offsetWidth;
+      moves.forEach((m) => { m[0].style.transition = ''; m[0].style.transform = ''; });
+    }
+    firsts.forEach((first, node) => { node.style.transition = ''; });
   }
 
   // ── stage (보는 화면) ──
@@ -930,11 +1001,6 @@ export function mount(ctx) {
   capEl.appendChild(capText);
   capEl.appendChild(pipsEl);
   const viewEl = h('div', 'pz-scale-view');
-  const svg = doc.createElementNS(SVGNS, 'svg');
-  svg.setAttribute('class', 'pz-scale-svg');
-  svg.setAttribute('viewBox', '0 0 320 200');
-  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  svg.setAttribute('aria-hidden', 'true');
   // 도구 누끼(6차): 묶음의 그림이 다 등록되어 있으면 그 장면을 그림으로 그린다. 시약은 은이 검게 죽는 반응만 그림이 있다.
   const propUrl = (id) => { try { return ctx.art && typeof ctx.art.prop === 'function' ? String(ctx.art.prop(id) || '') : ''; } catch (e) { return ''; } };
   const PROPS = {};
@@ -947,9 +1013,10 @@ export function mount(ctx) {
     tokens: { prop_weight: setOn('balance') ? PROPS.prop_weight : '', prop_beans: setOn('beans') ? PROPS.prop_beans : '', prop_vial: setOn('vial') ? PROPS.prop_vial : '' },
   };
   const hasMix = isObj(config.mix);
-  svg.innerHTML = reagentMarkup(ART.reagent) + (hasMix ? mixMarkup(setOn('reagent') ? PROPS : null) : '') + balanceMarkup(ART.balance);
+  viewEl.appendChild(stamp('<svg class="pz-scale-svg" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+    reagentMarkup(ART.reagent) + (hasMix ? mixMarkup(setOn('reagent') ? PROPS : null) : '') + balanceMarkup(ART.balance) + '</svg>'));
+  const svg = viewEl.firstChild;
   const vignette = h('div', 'pz-scale-vignette');
-  viewEl.appendChild(svg);
   stageRoot.appendChild(capEl);
   stageRoot.appendChild(viewEl);
   stageRoot.appendChild(vignette);
@@ -960,13 +1027,18 @@ export function mount(ctx) {
   const tintEls = svg.querySelectorAll('.pz-scale-pin .pz-scale-tint, .pz-scale-pin .pz-scale-tint-art');
   const rippleEl = svg.querySelector('.pz-scale-ripple');
   const slipEl = svg.querySelector('.pz-scale-slip');
-  const slipText = svg.querySelector('.pz-scale-slip-text');
+  const slipLines = tspans(svg.querySelector('.pz-scale-slip-text'));
   const stageLiq = svg.querySelector('[data-scene="reagent"] .pz-scale-liquid-art');
   const beamEl = svg.querySelector('.pz-scale-beam');
   const zeroEl = svg.querySelector('.pz-scale-zero');
   const panEls = { left: svg.querySelector('.pz-scale-pan[data-side="left"]'), right: svg.querySelector('.pz-scale-pan[data-side="right"]') };
   const loadEls = { left: panEls.left.querySelector('.pz-scale-load'), right: panEls.right.querySelector('.pz-scale-load') };
   const panLabels = { left: panEls.left.querySelector('.pz-scale-pan-label'), right: panEls.right.querySelector('.pz-scale-pan-label') };
+
+  // 이름표의 두 줄
+  function tspans(text) {
+    return [0, 1].map(() => text.appendChild(doc.createElementNS(SVGNS, 'tspan')));
+  }
 
   phases.forEach(() => pipsEl.appendChild(h('i', 'pz-scale-pip')));
   flag(pipsEl, 'data-single', phases.length < 2);
@@ -976,12 +1048,12 @@ export function mount(ctx) {
     if (sceneEls.mix) flag(sceneEls.mix, 'data-on', name === 'mix');
     flag(sceneEls.balance, 'data-on', name === 'balance');
   }
+  // 앞 단계가 접시에 남긴 것을 걷는다
+  function clearLoads() { loadEls.left.textContent = ''; loadEls.right.textContent = ''; }
   function setCaption(text, engraved) {
-    capText.textContent = text;
+    setText(capText, text);
     flag(capEl, 'data-engraved', !!engraved);
-    flag(capEl, 'data-in', false);
-    void capEl.offsetWidth;
-    flag(capEl, 'data-in', true);
+    replay(capEl, 'data-in');
   }
   function setPips() {
     Array.prototype.forEach.call(pipsEl.children, (pip, i) => {
@@ -1064,8 +1136,10 @@ export function mount(ctx) {
     const st = { dipped: new Set(), marked: new Set(), current: '', dipping: false, queued: '', wrong: 0 };
     const WRONG = ['표시가 은의 빛과 맞지 않는다. 은은 거짓말을 하지 않는다.', '틀린 것은 은이 아니라 내 표시다. 비녀 끝을 다시 본다.'];
     const nodes = new Map();
+    const bowlArt = stamp(padBowlSvg(ART.reagent) + padProbeSvg());
 
     showScene('reagent');
+    guide('그릇을 하나씩 눌러 ' + josa(toolLabel, '을', '를') + ' 담근다');
     setCaption(josa(toolLabel, '을', '를') + ' 그릇마다 담가 본다.', false);
 
     wrap.appendChild(h('p', 'pz-scale-prompt', isText(R.prompt) ? R.prompt : ''));
@@ -1079,7 +1153,7 @@ export function mount(ctx) {
       const bowl = h('button', 'pz-scale-bowl');
       bowl.type = 'button';
       bowl.setAttribute('aria-label', josa(s.label, '에', '에') + ' ' + josa(toolLabel, '을', '를') + ' 담근다');
-      bowl.innerHTML = padBowlSvg(ART.reagent) + padProbeSvg();
+      bowl.appendChild(bowlArt.cloneNode(true));
       const name = h('span', 'pz-scale-sample-label', s.label);
       const poison = h('button', 'pz-scale-poison');
       poison.type = 'button';
@@ -1119,21 +1193,12 @@ export function mount(ctx) {
     }
     function stageSample(s) {
       if (stageLiq) flag(stageLiq, 'data-tint', isText(s.tint) ? s.tint : false);
-      const lines = twoLines(s.label);
-      const size = lines.length > 1 ? 9 : 10;
-      slipText.innerHTML = lines.map((line, i) => {
-        const squeeze = emWidth(line) * size > 68 ? ' textLength="68" lengthAdjust="spacingAndGlyphs"' : '';
-        const y = lines.length > 1 ? (i === 0 ? 159.6 : 171.4) : 165.6;
-        return '<tspan x="268" y="' + y + '" font-size="' + size + '"' + squeeze + '>' + esc(line) + '</tspan>';
-      }).join('');
+      writeSlip(slipLines, s.label);
       flag(slipEl, 'data-on', true);
     }
     function pinDown(down) { flag(pinEl, 'data-down', down && !still()); }
     function ripple() {
-      if (still()) return;
-      flag(rippleEl, 'data-on', false);
-      void rippleEl.getBoundingClientRect();
-      flag(rippleEl, 'data-on', true);
+      if (!still()) replay(rippleEl, 'data-on');
     }
 
     function dipTap(s) {
@@ -1165,6 +1230,7 @@ export function mount(ctx) {
       say(s.note);
       st.dipped.add(s.id);
       st.dipping = false;
+      if (st.dipped.size >= samples.length) guide('변한 그릇에 표시하고 아래 단추를 누른다');
       sync();
       const next = st.queued;
       st.queued = '';
@@ -1235,11 +1301,13 @@ export function mount(ctx) {
     const stream = sc.querySelector('.pz-scale-stream');
     const rip = sc.querySelector('.pz-scale-ripple');
     const slip = sc.querySelector('.pz-scale-slip');
-    const slipTxt = sc.querySelector('.pz-scale-slip-text');
+    const slipLns = tspans(sc.querySelector('.pz-scale-slip-text'));
     const st = { poured: [], dipping: false, pouring: false, tries: 0 };
     const nodes = new Map();
+    const flaskArt = stamp(padFlaskSvg());
 
     showScene('mix');
+    guide('병을 눌러 사발에 붓고, 아래 단추로 담근다');
     setCaption('병을 사발에 붓고 ' + josa(toolLabel, '을', '를') + ' 담근다.', false);
     wrap.appendChild(h('p', 'pz-scale-prompt', isText(M.prompt) ? M.prompt : ''));
     const row = h('div', 'pz-scale-bowls pz-scale-flasks');
@@ -1250,7 +1318,7 @@ export function mount(ctx) {
       const b = h('button', 'pz-scale-bowl');
       b.type = 'button';
       b.setAttribute('aria-label', josa(x.label, '을', '를') + ' 사발에 붓는다');
-      b.innerHTML = padFlaskSvg();
+      b.appendChild(flaskArt.cloneNode(true));
       cell.appendChild(b);
       cell.appendChild(h('span', 'pz-scale-sample-label', x.label));
       row.appendChild(cell);
@@ -1282,20 +1350,11 @@ export function mount(ctx) {
       if (emptyBtn) flag(emptyBtn, 'data-dim', !st.poured.length);
     }
     function label(text) {
-      const lines = twoLines(text);
-      const size = lines.length > 1 ? 9 : 10;
-      slipTxt.innerHTML = lines.map((line, i) => {
-        const squeeze = emWidth(line) * size > 68 ? ' textLength="68" lengthAdjust="spacingAndGlyphs"' : '';
-        const y = lines.length > 1 ? (i === 0 ? 159.6 : 171.4) : 165.6;
-        return '<tspan x="268" y="' + y + '" font-size="' + size + '"' + squeeze + '>' + esc(line) + '</tspan>';
-      }).join('');
+      writeSlip(slipLns, text);
       flag(slip, 'data-on', true);
     }
     function ripple() {
-      if (still()) return;
-      flag(rip, 'data-on', false);
-      void rip.getBoundingClientRect();
-      flag(rip, 'data-on', true);
+      if (!still()) replay(rip, 'data-on');
     }
     function setSpoon(reaction) { Array.prototype.forEach.call(tints, (n) => flag(n, 'data-reaction', reaction && reaction !== 'none' ? reaction : false)); }
     function empty() {
@@ -1400,11 +1459,16 @@ export function mount(ctx) {
     const tall = (w) => (hi > lo ? (w.value - lo) / (hi - lo) : 0.5);
     const order = { left: [], right: [] };     // 접시에 올린 순서
     const place = new Map();                   // 추 id → 'tray' | 'left' | 'right'
-    const tokens = new Map();
+    const tokens = new Map();                  // 추 id → 조작부의 추
+    const onPan = new Map();                   // 추 id → 무대 접시 위의 추
     const slots = new Map();
     let lastSign = 0;
+    let rects = null;                          // 끄는 동안의 접시 · 상자 자리(한 번만 잰다)
+    let overAt = '';
 
     showScene('balance');
+    clearLoads();
+    guide('추를 끌어 접시에 올려 수평을 잡는다');
     setCaption(subject.label + '의 무게를 단다.', false);
     panLabels.left.textContent = subject.label;
     if (emWidth(subject.label) * 8.6 > 100) { panLabels.left.setAttribute('textLength', '100'); panLabels.left.setAttribute('lengthAdjust', 'spacingAndGlyphs'); } else panLabels.left.removeAttribute('textLength');
@@ -1440,7 +1504,7 @@ export function mount(ctx) {
       const tok = h('button', 'pz-scale-weight');
       tok.type = 'button';
       tok.setAttribute('aria-label', '추 ' + w.label);
-      tok.innerHTML = padWeightSvg(tall(w), ART.tokens);
+      tok.appendChild(stamp(padWeightSvg(tall(w), ART.tokens)));
       tok.appendChild(h('span', 'pz-scale-weight-label', w.label));
       flag(tok, 'data-place', 'tray');
       slot.appendChild(tok);
@@ -1448,8 +1512,10 @@ export function mount(ctx) {
       place.set(w.id, 'tray');
       tokens.set(w.id, tok);
       slots.set(w.id, slot);
+      onPan.set(w.id, weightToken(doc, w.label, tall(w), ART.tokens.prop_weight));
       bindToken(tok, w.id);
     });
+    const subjectTok = subjectToken(doc, ART.tokens.prop_beans);
     wrap.appendChild(tray);
     const actions = h('div', 'pz-scale-actions');
     const readBtn = button('저울을 읽는다');
@@ -1461,9 +1527,9 @@ export function mount(ctx) {
     const diff = () => subject.weight + sumOf(order.left) - sumOf(order.right);   // 양수면 왼쪽이 무겁다
 
     function refreshStage(kick) {
-      const tok = (id) => ({ kind: 'weight', label: byId.get(id).label, t: tall(byId.get(id)) });
-      loadEls.left.innerHTML = loadBalance([{ kind: 'subject' }].concat(order.left.map(tok)), ART.tokens);
-      loadEls.right.innerHTML = loadBalance(order.right.map(tok), ART.tokens);
+      onPan.forEach((tk, id) => { if (place.get(id) === 'tray') tk.node.remove(); });
+      layTokens(loadEls.left, [subjectTok].concat(order.left.map((id) => onPan.get(id))));
+      layTokens(loadEls.right, order.right.map((id) => onPan.get(id)));
       const d = diff();
       const sign = d > 0 ? -1 : d < 0 ? 1 : 0;
       const lean = d === 0 ? 0 : 5 + 6 * Math.min(1, Math.abs(d) / Math.max(1, subject.weight));
@@ -1474,15 +1540,17 @@ export function mount(ctx) {
     }
     // 접시 띠의 너비를 올린 것의 수대로 나누고, 그래도 좁으면 추를 조금씩 겹친다(가운데는 늘 드러난다).
     function pack() {
-      ['left', 'right'].forEach((side) => { zones[side].style.flexGrow = String(2 + zoneSlots[side].children.length); });
-      ['left', 'right'].forEach((side) => {
+      const sides = ['left', 'right'];
+      sides.forEach((side) => { zones[side].style.flexGrow = String(2 + zoneSlots[side].children.length); });
+      const laps = sides.map((side) => {
         const kids = zoneSlots[side].children;
         let need = 0;
         for (let i = 0; i < kids.length; i += 1) need += kids[i].offsetWidth;
         const room = zoneSlots[side].clientWidth;
-        const space = kids.length > 1 && room > 0 ? Math.min(4, (room - need) / (kids.length - 1)) : 0;
-        zoneSlots[side].style.setProperty('--pz-scale-lap', f(space) + 'px');
+        return kids.length > 1 && room > 0 ? Math.min(4, (room - need) / (kids.length - 1)) : 0;
       });
+      sides.forEach((side, i) => zoneSlots[side].style.setProperty('--pz-scale-lap', f(laps[i]) + 'px'));
+      rects = null;
     }
 
     function setPlace(id, dest) {
@@ -1498,7 +1566,7 @@ export function mount(ctx) {
       (dest === 'tray' ? slots.get(id) : zoneSlots[dest]).appendChild(tok);
       flag(tok, 'data-place', dest);
       refreshStage(dest === 'tray' ? 0 : (dest === 'left' ? -14 : 14));
-      firsts.forEach((rect, node) => glide(node, rect));
+      glide(firsts);
       if (dest === 'tray') { sfx('tick'); hap('tick'); } else { sfx('drop'); hap('light'); }
     }
     function cycle(id) {
@@ -1506,17 +1574,20 @@ export function mount(ctx) {
       setPlace(id, cur === 'tray' ? 'right' : cur === 'right' && both ? 'left' : 'tray');
     }
     function zoneAt(x, y) {
-      const p = pans.getBoundingClientRect();
-      if (x >= p.left - 8 && x <= p.right + 8 && y >= p.top - 16 && y <= p.bottom + 6) {
+      if (!rects) {
         const l = zones.left.getBoundingClientRect();
         const r = zones.right.getBoundingClientRect();
-        return x < (l.right + r.left) / 2 ? 'left' : 'right';
+        rects = { p: pans.getBoundingClientRect(), t: tray.getBoundingClientRect(), mid: (l.right + r.left) / 2 };
       }
-      const t = tray.getBoundingClientRect();
+      const p = rects.p;
+      const t = rects.t;
+      if (x >= p.left - 8 && x <= p.right + 8 && y >= p.top - 16 && y <= p.bottom + 6) return x < rects.mid ? 'left' : 'right';
       if (x >= t.left - 8 && x <= t.right + 8 && y > p.bottom + 6 && y <= t.bottom + 16) return 'tray';
       return '';
     }
     function hover(dest) {
+      if (dest === overAt) return;
+      overAt = dest;
       flag(zones.left, 'data-over', dest === 'left');
       flag(zones.right, 'data-over', dest === 'right');
       flag(tray, 'data-over', dest === 'tray');
@@ -1525,36 +1596,45 @@ export function mount(ctx) {
       let pid = null;
       let sx = 0;
       let sy = 0;
+      let mx = 0;
+      let my = 0;
       let drag = false;
+      // 손가락이 한 프레임에 여러 번 움직여도 화면은 한 번만 고친다
+      const follow = () => {
+        if (drag) {
+          tok.style.transform = 'translate(' + f(mx - sx) + 'px,' + f(my - sy) + 'px)';
+          hover(zoneAt(mx, my));
+        }
+        return false;
+      };
       on(tok, 'pointerdown', (e) => {
         if (S.done || pid !== null || (e.pointerType === 'mouse' && e.button > 0)) return;
         pid = e.pointerId;
         sx = e.clientX;
         sy = e.clientY;
         drag = false;
+        rects = null;
         try { tok.setPointerCapture(pid); } catch (err) { /* 붙잡지 못해도 진행 */ }
         flag(tok, 'data-press', true);
         e.preventDefault();
       });
       on(tok, 'pointermove', (e) => {
         if (pid === null || e.pointerId !== pid) return;
-        const dx = e.clientX - sx;
-        const dy = e.clientY - sy;
-        if (!drag && dx * dx + dy * dy > 81) {
+        mx = e.clientX;
+        my = e.clientY;
+        if (!drag && (mx - sx) * (mx - sx) + (my - sy) * (my - sy) > 81) {
           drag = true;
           flag(tok, 'data-drag', true);
           hap('tick');
         }
-        if (drag) {
-          tok.style.transform = 'translate(' + f(dx) + 'px,' + f(dy) + 'px)';
-          hover(zoneAt(e.clientX, e.clientY));
-        }
+        if (drag) animate(follow);
       });
       const finish = (e, cancelled) => {
         if (pid === null || e.pointerId !== pid) return;
         try { tok.releasePointerCapture(pid); } catch (err) { /* 이미 놓였다 */ }
         pid = null;
         const wasDrag = drag;
+        if (anims.delete(follow)) follow();      // 아직 그리지 않은 마지막 자리까지 옮겨 놓고 뗀다
         drag = false;
         flag(tok, 'data-press', false);
         flag(tok, 'data-drag', false);
@@ -1646,6 +1726,7 @@ export function mount(ctx) {
     const PROMPT_PICK = (heavy ? '무거운 ' : '가벼운 ') + itemLabel + ' 하나를 짚는다.';
 
     showScene('balance');
+    clearLoads();
     flag(zeroEl, 'data-lit', false);
     setCaption(itemLabel + ' ' + countWord(N) + ' 가운데 ' + (heavy ? '무거운' : '가벼운') + ' 하나.', false);
     panLabels.left.removeAttribute('textLength');
@@ -1669,8 +1750,10 @@ export function mount(ctx) {
 
     const box = h('div', 'pz-scale-pillbox');
     const grid = h('div', 'pz-scale-pills');
-    const pills = [null];
+    const pills = [null];                      // 번호 → 약합의 단추
+    const onPan = [null];                      // 번호 → 무대 접시 위의 알
     for (let n = 1; n <= N; n += 1) {
+      onPan.push(pillToken(doc, n, ART.tokens.prop_vial));
       const pill = h('button', 'pz-scale-pill');
       pill.type = 'button';
       pill.setAttribute('aria-label', n + '번 ' + itemLabel);
@@ -1700,13 +1783,14 @@ export function mount(ctx) {
 
     function sync() {
       flag(wrap, 'data-mode', st.pick ? 'pick' : 'weigh');
-      prompt.textContent = st.pick ? PROMPT_PICK : PROMPT_WEIGH;
+      guide(st.pick ? '가려낸 하나를 누르고 [이것이다]를 누른다' : '눌러서 양쪽에 같은 수를 올리고 저울질한다');
+      setText(prompt, st.pick ? PROMPT_PICK : PROMPT_WEIGH);
       for (let n = 1; n <= N; n += 1) {
         const pill = pills[n];
         flag(pill, 'data-place', st.place[n] === 'tray' ? false : st.place[n]);
         flag(pill, 'data-stale', st.weighed && st.place[n] !== 'tray');
         flag(pill, 'data-sel', st.pick && st.sel === n);
-        pill.lastChild.textContent = st.place[n] === 'left' ? '왼쪽' : st.place[n] === 'right' ? '오른쪽' : '';
+        setText(pill.lastChild, st.place[n] === 'left' ? '왼쪽' : st.place[n] === 'right' ? '오른쪽' : '');
       }
       Array.prototype.forEach.call(marks.children, (mark, i) => flag(mark, 'data-used', i >= max - st.used));
       tally.setAttribute('aria-label', '남은 저울질 ' + (max - st.used) + '번');
@@ -1721,16 +1805,25 @@ export function mount(ctx) {
         history.appendChild(li);
       }
       flag(history, 'data-empty', st.history.length ? false : '아직 단 것이 없다.');
-      btnA.firstChild.textContent = st.pick ? '저울로 돌아간다' : '저울질';
+      setText(btnA.firstChild, st.pick ? '저울로 돌아간다' : '저울질');
       flag(btnA, 'data-kind', st.pick ? 'ghost' : 'main');
       flag(btnA, 'data-dim', st.pick ? st.used >= max : st.used >= max);
-      btnB.firstChild.textContent = st.pick ? '이것이다' : '하나를 짚는다';
+      setText(btnB.firstChild, st.pick ? '이것이다' : '하나를 짚는다');
       flag(btnB, 'data-kind', st.pick ? 'seal' : 'ghost');
       flag(btnB, 'data-dim', st.pick && !st.sel);
     }
+    // red: 가려낸 하나의 번호(없으면 0)
+    function heap(side, nums, red) {
+      const at = pillHeap(nums.length, !!ART.tokens.prop_vial);
+      nums.forEach((n, i) => {
+        onPan[n].move(at.spots[i][0], at.spots[i][1], at, n === red);
+        loadEls[side].appendChild(onPan[n].node);
+      });
+    }
     function refreshStage() {
-      loadEls.left.innerHTML = loadPills(on_('left'), 0, ART.tokens);
-      loadEls.right.innerHTML = loadPills(on_('right'), 0, ART.tokens);
+      for (let n = 1; n <= N; n += 1) if (st.place[n] === 'tray') onPan[n].node.remove();
+      heap('left', on_('left'), 0);
+      heap('right', on_('right'), 0);
     }
     function clearPans() {
       for (let n = 1; n <= N; n += 1) st.place[n] = 'tray';
@@ -1825,9 +1918,9 @@ export function mount(ctx) {
       sfx('success');
       hap('success');
       clearPans();
-      const other = sel === 1 ? 2 : 1;
-      loadEls.left.innerHTML = loadPills([sel], sel, ART.tokens);
-      loadEls.right.innerHTML = loadPills([other], 0, ART.tokens);
+      refreshStage();
+      heap('left', [sel], sel);
+      heap('right', [sel === 1 ? 2 : 1], 0);
       setBeam(heavy ? -3.5 : 3.5, heavy ? -5 : 5);   // '아주 조금' — 풀린 뒤의 기울기는 얕게
       flag(wrap, 'data-solved', true);
       sync();

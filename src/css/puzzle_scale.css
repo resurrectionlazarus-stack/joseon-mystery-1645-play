@@ -285,13 +285,14 @@
   transition: transform 0.18s var(--ease), opacity 0.4s var(--ease);
 }
 .pz-scale-flask-glass { fill: rgba(232, 223, 206, 0.08); stroke: var(--hanji-dim); stroke-width: 1; stroke-linejoin: round; }
-.pz-scale-flask-fill { fill: var(--hanji-dim); opacity: 0.55; transition: opacity 0.4s var(--ease); }
+.pz-scale-flask-fill { fill: var(--hanji-dim); opacity: 0.55; transform-box: fill-box; transform-origin: 50% 100%; transition: transform 0.4s var(--ease); }
 .pz-scale-sample[data-tint="rose"] .pz-scale-flask-fill { fill: #B98C8E; }
 .pz-scale-sample[data-tint="amber"] .pz-scale-flask-fill { fill: var(--brass); }
 .pz-scale-flask-wax { fill: var(--vermilion); }
 .pz-scale-bowl[data-press] .pz-scale-flask { transform: rotate(-24deg) translateY(-2px); }
-.pz-scale-sample[data-poured] .pz-scale-flask { transform: rotate(-8deg); opacity: 0.5; }
-.pz-scale-sample[data-poured] .pz-scale-flask-fill { opacity: 0; }
+/* 한 모금만 덜어 부었다 — 병은 거의 줄지 않는다 */
+.pz-scale-sample[data-poured] .pz-scale-flask { transform: rotate(-8deg); opacity: 0.62; }
+.pz-scale-sample[data-poured] .pz-scale-flask-fill { transform: scaleY(0.84); }
 .pz-scale-sample[data-poured] .pz-scale-sample-label { color: var(--brass); }
 .pz-scale-flasks .pz-scale-bowl { min-height: calc(76px * var(--pz-scale-u)); }
 

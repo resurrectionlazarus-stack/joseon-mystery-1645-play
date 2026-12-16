@@ -1,7 +1,9 @@
 // 루페 검시 — loupe_inspect.js  (docs/CONTRACT.md §6.2 · §7.5)
 // 아래 pad에서 손가락을 움직이면 위 stage의 황동 루페에 확대 상이 뜬다. 손가락은 상을 가리지 않는다.
 // 숨은 흔적(glyph)은 루페 층에만 그린다. pad의 전체 그림에는 보이지 않는다.
-// 다른 모듈을 가져오지 않는다. DOM은 mount() 안에서만 만진다(Node에서 불러와도 안전하다).
+// 가져오는 것은 순수 도우미(validate.js)뿐이다. DOM은 mount() 안에서만 만진다(Node에서 불러와도 안전하다).
+
+import { isObj, isText, isNum, sameSet, outside, clamp, trimCount, hasMarkup, show } from './validate.js';
 
 export const TYPE = 'loupe';
 
@@ -33,17 +35,6 @@ const TEXT_HINT = '천천히 훑는다';
 const TEXT_DONE = '다 보았다';
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// 순수 도우미
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isText = (v) => typeof v === 'string' && v.trim().length > 0;
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-const show = (v) => { try { return JSON.stringify(v); } catch (e) { return String(v); } };
-const hasMarkup = (s) => s.indexOf('[[') >= 0 || /<\/?[A-Za-z]/.test(s);
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
 // 검증 (순수 함수)
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -62,7 +53,7 @@ export function validateConfig(config) {
     else if (hasMarkup(sf.label)) errs.push('surface.label: 풀이 마크업이나 HTML을 쓸 수 없다.');
     ['brightness', 'contrast'].forEach((k) => {
       if (sf[k] === undefined) return;
-      if (!isNum(sf[k]) || sf[k] < TONE_MIN - EPS || sf[k] > TONE_MAX + EPS) errs.push('surface.' + k + ': ' + TONE_MIN + '~' + TONE_MAX + ' 사이의 숫자여야 한다.');
+      if (!isNum(sf[k]) || outside(sf[k], TONE_MIN, TONE_MAX, EPS)) errs.push('surface.' + k + ': ' + TONE_MIN + '~' + TONE_MAX + ' 사이의 숫자여야 한다.');
     });
     if (sf.soft !== undefined && typeof sf.soft !== 'boolean') errs.push('surface.soft: true/false 여야 한다.');
   }
@@ -83,11 +74,11 @@ export function validateConfig(config) {
     let okXY = true;
     ['x', 'y'].forEach((k) => {
       if (!isNum(it[k])) { errs.push(path + '.' + k + ': 숫자여야 한다.'); okXY = false; }
-      else if (it[k] < XY_MIN - EPS || it[k] > XY_MAX + EPS) { errs.push(path + '.' + k + '=' + it[k] + ': ' + XY_MIN + '~' + XY_MAX + ' 안이어야 한다.'); }
+      else if (outside(it[k], XY_MIN, XY_MAX, EPS)) { errs.push(path + '.' + k + '=' + it[k] + ': ' + XY_MIN + '~' + XY_MAX + ' 안이어야 한다.'); }
     });
     let okR = true;
     if (!isNum(it.r)) { errs.push(path + '.r: 숫자여야 한다.'); okR = false; }
-    else if (it.r < R_MIN - EPS || it.r > R_MAX + EPS) errs.push(path + '.r=' + it.r + ': ' + R_MIN + '~' + R_MAX.toFixed(2) + ' 안이어야 한다.');
+    else if (outside(it.r, R_MIN, R_MAX, EPS)) errs.push(path + '.r=' + it.r + ': ' + R_MIN + '~' + R_MAX.toFixed(2) + ' 안이어야 한다.');
     if (!isText(it.glyph)) errs.push(path + '.glyph: glyph 이름이 있어야 한다.');
     else if (GLYPHS.indexOf(it.glyph) < 0) errs.push(path + '.glyph: 모르는 glyph ' + show(it.glyph) + ' (허용: ' + GLYPHS.join(', ') + ').');
     if (isTarget || it.label !== undefined) {
@@ -98,7 +89,7 @@ export function validateConfig(config) {
       if (!isTarget) errs.push(path + '.seek: target 에만 쓴다.');
       else if (!isText(it.seek)) errs.push(path + '.seek: 비어 있지 않은 문자열이어야 한다.');
       else if (hasMarkup(it.seek)) errs.push(path + '.seek: 풀이 마크업이나 HTML을 쓸 수 없다.');
-      else if (Array.from(it.seek.trim()).length > SEEK_MAX) errs.push(path + '.seek: ' + SEEK_MAX + '자 이하여야 한다.');
+      else if (trimCount(it.seek) > SEEK_MAX) errs.push(path + '.seek: ' + SEEK_MAX + '자 이하여야 한다.');
     }
     if (it.glint !== undefined && (!isTarget || typeof it.glint !== 'boolean')) errs.push(path + '.glint: target 에만, true/false 로 쓴다.');
     if (it.rot !== undefined && (!isNum(it.rot) || it.rot < 0 || it.rot >= 360)) errs.push(path + '.rot: 0 이상 360 미만의 각도(도)여야 한다.');
@@ -111,7 +102,7 @@ export function validateConfig(config) {
   if (!Array.isArray(targets)) {
     errs.push('targets: 배열이어야 한다(2~5개).');
   } else {
-    if (targets.length < 2 || targets.length > 5) errs.push('targets: 2~5개여야 한다(지금 ' + targets.length + '개).');
+    if (outside(targets.length, 2, 5)) errs.push('targets: 2~5개여야 한다(지금 ' + targets.length + '개).');
     targets.forEach((t, i) => checkItem(t, 'targets[' + i + ']', true));
   }
 
@@ -166,12 +157,7 @@ export function checkSolution(config, attempt = config ? config.solution : undef
     if (!isObj(t) || !isText(t.id) || ids.indexOf(t.id) >= 0) return false;
     ids.push(t.id);
   }
-  if (!isObj(attempt) || !Array.isArray(attempt.found)) return false;
-  const found = attempt.found;
-  if (found.length !== ids.length) return false;
-  const set = new Set(found);
-  if (set.size !== found.length) return false;
-  return ids.every((id) => set.has(id));
+  return isObj(attempt) && sameSet(ids, attempt.found);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -678,6 +664,7 @@ export function mount(ctx) {
   const withGoals = targets.some((it) => !!it.seek);
 
   const sfx = (name) => { try { if (ctx.audio && typeof ctx.audio.sfx === 'function') ctx.audio.sfx(name); } catch (e) { /* 소리는 없어도 된다 */ } };
+  const near = typeof ctx.near === 'function' ? (v) => { try { ctx.near(v); } catch (e) { /* 셸의 몫 */ } } : null;
   const hap = (kind) => { try { if (ctx.haptics && typeof ctx.haptics[kind] === 'function') ctx.haptics[kind](); } catch (e) { /* 진동은 없어도 된다 */ } };
   const say = (text) => { if (!text) return; try { ctx.say(text); } catch (e) { /* 셸이 없어도 조작은 이어진다 */ } };
 
@@ -1020,7 +1007,8 @@ export function mount(ctx) {
     showArc(inside, dwellT / DWELL_S);
   }
 
-  // 아직 못 찾은 흔적 가까이에서는 테가 아주 조금 떨고, 가까울수록 잦게 똑딱인다.
+  // 아직 못 찾은 흔적 가까이에서는 테가 아주 조금 떤다. 머리의 황동빛 · 똑딱 · 떨림은 셸이 낸다(ctx.near).
+  // 셸이 없을 때(실험실)만 여기서 가까울수록 잦게 똑딱인다.
   function warmth(now) {
     let heat = 0;
     let onTop = false;
@@ -1033,6 +1021,7 @@ export function mount(ctx) {
         if (d < it.r * NEAR) heat = Math.max(heat, (it.r * NEAR - d) / (it.r * (NEAR - 1)));
       }
     }
+    if (near) near(heat);
     if (heat <= 0) {
       if (trembling) { trembling = false; rim.style.transform = ''; engrave.style.transform = ''; }
       return;
@@ -1044,7 +1033,7 @@ export function mount(ctx) {
       engrave.style.transform = t;
       trembling = true;
     }
-    if (!onTop && now - lastTickAt >= 1000 - heat * 500) {
+    if (!near && !onTop && now - lastTickAt >= 1000 - heat * 500) {
       lastTickAt = now;
       sfx('tick');
       hap('tick');

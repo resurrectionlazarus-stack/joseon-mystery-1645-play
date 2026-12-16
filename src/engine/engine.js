@@ -1,12 +1,13 @@
 // 1645, 회화나무가 본 밤 — 선언형 챕터 엔진.
-// createGame({ root, chapters, glossary, puzzles, audio, haptics, ads, art }) 가 게임 하나를 띄운다.
+// createGame({ root, chapters, glossary, loadPuzzle, loadedPuzzle, audio, haptics, ads, art }) 가 게임 하나를 띄운다.
+// 돌려주는 것의 destroy() 는 듣는 귀 · 타이머 · 소리를 모두 거둔다 — 그 뒤 같은 root 에 다시 띄울 수 있다.
 // 챕터는 순수 데이터(docs/CONTRACT.md §4~§6)이고, 이 엔진이 그것을 화면·소리·저장으로 옮긴다.
-import { clear, createScope, prefersReducedMotion, fallbackSvg } from './ui.js';
+import { clear, createScope, prefersReducedMotion, fallbackSvg, onArtError, watchImages } from './ui.js';
 import { createStore, chapterFlags, LOG_CAP, SUS_MAX } from './state.js';
 import { installView } from './view.js';
 import { installStory } from './story.js';
 import { installLamp } from './lamp.js';
-import { installPuzzleShell } from './puzzle_shell.js';
+import { installPuzzleShell, PROP_ART } from './puzzle_shell.js';
 import { installSheets } from './sheets.js';
 import { installTitle } from './title.js';
 import { MUSIC_RULES } from '../data/music.js';
@@ -31,12 +32,20 @@ export function createGame(opts) {
   const chapterMap = {};
   chapters.forEach((c) => { chapterMap[c.id] = c; });
 
+  // 게임 하나의 수명. window · document · root 에 거는 귀는 모두 G.signal 로, 장면보다 오래 사는 타이머는 G.life 로 건다.
+  const life = createScope();
+  const rootClass = root.className;
+
   const G = {
     root,
+    life,
+    signal: life.signal,
     chapters,
     chapterMap,
     glossary: quiet(o.glossary),
-    puzzles: quiet(o.puzzles),
+    // 퍼즐 모듈은 처음 쓰일 때 받는다(src/puzzles/registry.js)
+    loadPuzzle: (type) => (typeof o.loadPuzzle === 'function' ? o.loadPuzzle(type) : Promise.reject(new Error('퍼즐을 받을 길이 없다'))),
+    loadedPuzzle: (type) => (typeof o.loadedPuzzle === 'function' ? o.loadedPuzzle(type) : null),
     audio: quiet(o.audio),
     haptics: quiet(o.haptics),
     ads: quiet(o.ads),
@@ -73,11 +82,11 @@ export function createGame(opts) {
   window.addEventListener('error', (e) => {
     const where = e && e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '';
     pushError('error: ' + ((e && e.message) || 'unknown') + where);
-  });
+  }, { signal: G.signal });
   window.addEventListener('unhandledrejection', (e) => {
     const r = e && e.reason;
     pushError('rejection: ' + String((r && r.message) || r));
-  });
+  }, { signal: G.signal });
 
   // ── 걸음(자동 플레이)과 바쁨 표시 ──
   let busy = 0;
@@ -174,27 +183,97 @@ export function createGame(opts) {
         G.warn('등록되지 않은 에셋 ' + id + ' @' + (G.nodeId || 'title'));
       }
       const s = G.art.svg(id, svgOpts);
-      if (typeof s === 'string' && s.indexOf('<svg') === 0) return s;
+      if (typeof s === 'string' && s.indexOf('<svg') === 0) {
+        if (s.indexOf(' data-art-wait=') > 0) wantDrawers();
+        return s;
+      }
     } catch (e) {
       if (!unknownAsset[id]) { unknownAsset[id] = true; G.warn('에셋 ' + id + ' 을(를) 그리지 못했다: ' + (e && e.message)); }
     }
     return fallbackSvg(id);
   };
+  // ── 그림이 오지 않을 때 ──
+  // 그림 하나가 끊기면 같은 자리를 기준 그림 → 손그림 차례로 다시 그린다. 손그림 모듈이 아직 없으면 먹 바탕을 두었다가
+  // 모듈이 오는 순간 바꿔 낀다. 부른 쪽이 손본 <svg> 의 속성(맞춤 방식 · 크기)은 그대로 두고 속만 간다.
+  const redraw = (svg) => {
+    const how = svg.getAttribute('data-art-o') || '';
+    const box = document.createElement('div');
+    box.innerHTML = G.svg(svg.getAttribute('data-art'), { label: how.indexOf('l') >= 0, plain: how.indexOf('p') >= 0 });
+    const fresh = box.firstElementChild;
+    if (!fresh) return;
+    clear(svg);
+    while (fresh.firstChild) svg.appendChild(fresh.firstChild);
+    svg.toggleAttribute('data-art-wait', fresh.hasAttribute('data-art-wait'));
+    if (G.rehang) G.rehang(svg);
+    watchImages(svg);
+  };
+  const redrawWaiting = () => root.querySelectorAll('svg[data-art-wait]').forEach(redraw);
+  let drawersAsked = false;
+  function wantDrawers() {
+    if (drawersAsked || typeof G.art.loadFallback !== 'function') return;
+    drawersAsked = true;
+    G.art.loadFallback().then(() => {
+      if (life.dead) return;
+      redrawWaiting();
+      life.timeout(redrawWaiting, 600); // 그 사이 화면에 막 오르던 그림까지
+    }, () => { G.warn('손그림을 받지 못했다 @' + (G.nodeId || 'title')); }).then(() => { drawersAsked = false; });
+  }
+  const mend = (im) => {
+    if (life.dead || typeof G.art.fail !== 'function') return;
+    const url = im.getAttribute('href') || im.getAttribute('src') || '';
+    if (url) G.art.fail(url);
+    const svg = im.closest('svg[data-art]');
+    if (svg) redraw(svg);
+    else if (G.mendPuzzle && (G.els.pzstage.contains(im) || G.els.pad.contains(im))) G.mendPuzzle();
+  };
+  onArtError(mend);
+  life.add(() => onArtError(null));
+  // 퍼즐이 손수 넣은 그림까지 한 귀로 듣는다(그림의 오류는 위로 번지지 않아 잡는 단계에서 받는다)
+  root.addEventListener('error', (e) => {
+    const t = e.target;
+    if (t && (t.localName === 'image' || t.localName === 'img')) mend(t);
+  }, { capture: true, signal: G.signal });
+
+  // ── 퍼즐 미리 받기 ── 손이 쉬는 사이에 하나씩. 끊기면 20초 동안은 다시 부르지 않는다(그 노드에 들어서면 어차피 받는다).
+  const puzzleQueue = [];
+  const puzzleAsked = {};
+  const onIdle = (fn) => {
+    if (typeof window.requestIdleCallback !== 'function') { life.timeout(fn, 900); return; }
+    window.requestIdleCallback(() => { if (!life.dead) fn(); }, { timeout: 2500 });
+  };
+  let puzzlePump = false;
+  const pumpPuzzles = () => {
+    const type = puzzleQueue.shift();
+    if (!type) { puzzlePump = false; return; }
+    G.loadPuzzle(type).then(() => {}, () => { puzzleAsked[type] = Date.now(); }).then(() => onIdle(pumpPuzzles));
+  };
+  G.warmPuzzle = (type) => {
+    if (!type || life.dead || G.loadedPuzzle(type) || puzzleQueue.indexOf(type) >= 0 || Date.now() - (puzzleAsked[type] || 0) < 20000) return;
+    puzzleAsked[type] = Date.now();
+    puzzleQueue.push(type);
+    if (!puzzlePump) { puzzlePump = true; onIdle(pumpPuzzles); }
+  };
+
   // ── 그림 미리 받기 ──
   // 아이폰 사파리는 화면에 뜬 뒤에야 받기 시작한 그림(<svg> 안 <image>)을 다 받고도 다시 그리지 않을 때가 있다.
   // 노드에 들어설 때 그 노드(뒤 박자의 scene · show 포함)와 세 걸음 안의 노드가 쓸 그림을 미리 받아 풀어 둔다.
   const warmed = new Map();   // 경로 → Image(붙잡아 두어 풀어 둔 그림이 버려지지 않게, 최근 48장)
   const ASSET_ID = /^(bg|cg|char|obj|doc|tex|sil|prop)_\w+$/;
-  const warmUrl = (url) => {
+  const warmUrl = (url, onLost) => {
     if (!url || warmed.has(url) || typeof Image !== 'function') return;
     try {
       const im = new Image();
       im.decoding = 'async';
       im.src = url;
-      if (typeof im.decode === 'function') im.decode().catch(() => { /* 못 받으면 그릴 때 다시 받는다 */ });
+      if (typeof im.decode === 'function') im.decode().catch(() => { if (onLost) onLost(url); /* 아니면 그릴 때 다시 받는다 */ });
       warmed.set(url, im);
       if (warmed.size > 48) warmed.delete(warmed.keys().next().value);
     } catch (e) { /* 미리 받기는 덤이다 */ }
+  };
+  // 퍼즐 도구의 누끼(투명 PNG): 한 묶음이 함께 바뀌므로 하나라도 끊긴 것을 미리 적어 두면 그 묶음은 처음부터 선 그림으로 선다
+  G.warmProps = (ids) => {
+    if (!G.art || typeof G.art.realUrl !== 'function' || typeof G.art.fail !== 'function') return;
+    ids.forEach((id) => warmUrl(G.art.realUrl(id), (url) => G.art.fail(url)));
   };
   G.warmAround = (ch, from) => {
     if (!ch || !ch.nodes || !ch.nodes[from] || !G.art || typeof G.art.imageUrl !== 'function') return;
@@ -211,6 +290,11 @@ export function createGame(opts) {
           else if (v && typeof v === 'object') Object.keys(v).forEach((k) => { if (k !== 'caught') dig(v[k]); });
         };
         dig(ch.nodes[id]);
+        const pz = ch.nodes[id].type === 'puzzle' && ch.puzzles ? ch.puzzles[ch.nodes[id].puzzle] : null;
+        if (pz) {
+          G.warmPuzzle(pz.type);
+          if (pz.type === 'scale') G.warmProps(PROP_ART);
+        }
       });
       q = nq;
     }
@@ -288,6 +372,7 @@ export function createGame(opts) {
       if (n && n.type === 'patrol' && typeof n.rewindTo === 'string') rewindTargets.add(n.rewindTo);
       if (n && n.checkpoint) rewindTargets.add(id);
     });
+    Object.keys(ch.puzzles || {}).forEach((id) => { if (ch.puzzles[id]) G.warmPuzzle(ch.puzzles[id].type); });
   };
   const leaveTitle = () => {
     clear(G.els.titleArt);
@@ -356,11 +441,14 @@ export function createGame(opts) {
         if (['puzzle', 'patrol', 'hub', 'ending'].includes(node.type) || G.heartAge > 4) G.heart(0);
       }
       if (node.type !== 'puzzle') G.setFlags(node.set);
+      // 마지막 선택 앞까지 오며 남긴 것을 적어 둔다 — 새 판을 시작한 뒤에도 '마지막 선택 다시 하기'는 이 사람의 끝을 연다
+      if (id === ch.replayNode) data.marks = { f: Object.keys(data.flags), c: data.clues.slice() };
       if (G.setEyes) G.setEyes(data.sus || 0, { show: !!(ch.caught && (G.eyesLit || data.sus > 0)) });
       if (node.checkpoint) { data.lastSafe = id; lost.loop = false; }
       if (node.scene) data.scene = node.scene;
       G.setScene(node.scene || data.scene || 'bg_darkness');
       G.setShow(node.show || null);
+      if (G.syncStage) G.syncStage();
       if (node.ambient) data.ambient = node.ambient;
       const amb = data.ambient || 'none';
       if (amb !== ambNow) { ambNow = amb; ambient(amb === 'none' ? null : amb); }
@@ -447,8 +535,8 @@ export function createGame(opts) {
       }
       if (G.setEyes) G.setEyes(data.sus, { show: true, bump: true, at });
       // 낙관이 칸에 닿아 눌리는 순간(찍힘 0.46초의 46%): 도장 소리 · 가벼운 떨림.
-      // 장면 scope 가 아니라 setTimeout — 고르자마자 다음 노드로 넘어가도(그 scope 가 닫혀도) 소리는 난다
-      setTimeout(() => {
+      // 장면 scope 가 아니라 게임의 수명(life) — 고르자마자 다음 노드로 넘어가도(그 scope 가 닫혀도) 소리는 난다
+      life.timeout(() => {
         G.sfx('seal');
         try { G.haptics.light(); } catch (e) { /* 햅틱 없음 */ }
       }, G.ms(at + 210));
@@ -521,29 +609,51 @@ export function createGame(opts) {
     G.enterNode(target);
   };
 
-  // 막을 처음부터. 그 막의 진행(플래그·hub·푼 퍼즐·단서)을 지우고, 앞선 막의 단서는 모두 궤짝에 넣는다.
-  // opts.at — 막의 첫 노드 대신 이 노드에서 연다(처음 화면의 '마지막 선택 다시 하기', chapter.replayNode)
+  // 이 막에 선 사람이 궤짝에 가지고 있어야 하는 단서: 앞선 막에서 누구나 얻는 것은 모두, 고른 길에서만 얻는 것(optional)은
+  // 이미 얻어 둔 것만. own 이 참이면 이 막의 단서까지 센다(마지막 선택 앞에 곧장 설 때).
+  const dueClues = (ch, own) => {
+    const have = S().clues;
+    const due = [];
+    for (const c of chapters) {
+      if (c === ch && !own) break;
+      Object.keys(c.clues || {}).forEach((k) => {
+        const optional = !!(c.clues[k] && c.clues[k].optional);
+        if (due.indexOf(k) < 0 && (!optional || have.indexOf(k) >= 0)) due.push(k);
+      });
+      if (c === ch) break;
+    }
+    return due;
+  };
+
+  // 막을 처음부터. 그 막의 진행(플래그·hub·푼 퍼즐·단서)을 지우고, 앞선 막의 단서는 궤짝에 넣는다(dueClues).
+  // opts.at — 막의 첫 노드 대신 이 노드에서 연다. 그 막의 마지막 선택(chapter.replayNode)이면 처음 화면의 '마지막 선택 다시 하기'다:
+  // 그 앞까지 오며 남긴 것(플래그 · 단서 · 푼 퍼즐)을 지우지 않고, 빠진 단서만 채운다.
   G.startChapter = (id, opts) => {
     if (G.heartOn) G.heart(0);
     const ch = chapterMap[id];
     if (!ch) { pushError('error: 없는 막 ' + id); G.toTitle(); return; }
     const data = S();
-    const flags = chapterFlags(ch);
-    const prefix = 'f' + ch.act + '_';
-    Object.keys(data.flags).forEach((f) => { if (flags.has(f) || f.indexOf(prefix) === 0) delete data.flags[f]; });
-    Object.keys(ch.nodes).forEach((n) => { delete data.hubs[n]; delete data.snaps[n]; delete data.timeouts[n]; });
-    const pz = Object.keys(ch.puzzles || {});
-    data.solved = data.solved.filter((p) => pz.indexOf(p) < 0);
-    data.clean = data.clean.filter((p) => pz.indexOf(p) < 0);
-    const mine = Object.keys(ch.clues || {});
-    const before = [];
-    for (const c of chapters) {
-      if (c === ch) break;
-      Object.keys(c.clues || {}).forEach((k) => { if (before.indexOf(k) < 0) before.push(k); });
-    }
-    const rest = data.clues.filter((k) => before.indexOf(k) < 0 && mine.indexOf(k) < 0);
-    data.clues = before.concat(rest);
     const at = opts && opts.at && ch.nodes[opts.at] ? opts.at : ch.start;
+    const replay = at !== ch.start && at === ch.replayNode;
+    if (!replay) {
+      const flags = chapterFlags(ch);
+      const prefix = 'f' + ch.act + '_';
+      Object.keys(data.flags).forEach((f) => { if (flags.has(f) || f.indexOf(prefix) === 0) delete data.flags[f]; });
+      Object.keys(ch.nodes).forEach((n) => { delete data.hubs[n]; delete data.snaps[n]; delete data.timeouts[n]; });
+      const pz = Object.keys(ch.puzzles || {});
+      data.solved = data.solved.filter((p) => pz.indexOf(p) < 0);
+      data.clean = data.clean.filter((p) => pz.indexOf(p) < 0);
+      // 이 막과 그 뒤의 막에서 얻은 단서는 아직 없는 것이다
+      const here = chapters.indexOf(ch);
+      data.clues = data.clues.filter((k) => !G.clues[k] || chapters.indexOf(chapterMap[G.clues[k].chapter]) < here);
+    } else if (data.marks) {
+      const own = chapterFlags(ch);
+      own.forEach((f) => { delete data.flags[f]; });
+      data.marks.f.forEach((f) => { if (own.has(f)) data.flags[f] = true; });
+      data.clues = data.marks.c.filter((k) => G.clues[k]);
+    }
+    const due = dueClues(ch, replay);
+    data.clues = due.concat(data.clues.filter((k) => due.indexOf(k) < 0));
     data.chapter = ch.id;
     data.node = at;
     data.log = [];
@@ -558,6 +668,20 @@ export function createGame(opts) {
     leaveTitle();
     setChapter(ch);
     G.enterNode(at);
+  };
+
+  // 멈춘 자리가 마지막 선택이거나 그 뒤(엔딩)인가
+  G.pastLastChoice = () => {
+    const ch = chapterMap[S().chapter];
+    if (!ch || !ch.replayNode) return false;
+    const seen = new Set([ch.replayNode]);
+    const dig = (v) => {
+      if (typeof v === 'string') { if (ch.nodes[v] && !seen.has(v)) { seen.add(v); dig(ch.nodes[v]); } }
+      else if (Array.isArray(v)) v.forEach(dig);
+      else if (v && typeof v === 'object') Object.keys(v).forEach((k) => dig(v[k]));
+    };
+    dig(ch.nodes[ch.replayNode]);
+    return seen.has(S().node);
   };
 
   G.newGame = () => {
@@ -583,6 +707,9 @@ export function createGame(opts) {
     leaveTitle();
     setChapter(ch);
     lost.loop = false;
+    // 옛 판에서 저장한 밤: 그 뒤에 생긴 앞 막의 단서를 채워 넣는다(빠진 것이 없으면 궤짝의 차례를 건드리지 않는다)
+    const due = dueClues(ch, false);
+    if (due.some((k) => data.clues.indexOf(k) < 0)) data.clues = due.concat(data.clues.filter((k) => due.indexOf(k) < 0));
     if (data.scene) G.setScene(data.scene, true);
     const id = ch.nodes[data.node] ? data.node : (ch.nodes[data.lastSafe] ? data.lastSafe : ch.start);
     G.enterNode(id);
@@ -602,10 +729,11 @@ export function createGame(opts) {
 
   // ── 화면 굳히기: 길게 누르기 메뉴, 핀치, 더블탭 확대, 고무줄 스크롤 차단 ──
   const stop = (e) => { e.preventDefault(); };
-  root.addEventListener('contextmenu', stop);
-  document.addEventListener('gesturestart', stop);
-  document.addEventListener('gesturechange', stop);
-  document.addEventListener('dblclick', stop);
+  const signal = G.signal;
+  root.addEventListener('contextmenu', stop, { signal });
+  document.addEventListener('gesturestart', stop, { signal });
+  document.addEventListener('gesturechange', stop, { signal });
+  document.addEventListener('dblclick', stop, { signal });
   document.addEventListener('touchmove', (e) => {
     const t = e.target;
     if (e.touches && e.touches.length > 1) { e.preventDefault(); return; }
@@ -616,13 +744,13 @@ export function createGame(opts) {
       }
     }
     if (e.cancelable) e.preventDefault();
-  }, { passive: false });
+  }, { passive: false, signal });
   // iOS Safari 는 손가락이 떨어지는 순간(touchend·click)에만 소리를 풀어 준다. unlock() 은 몇 번을 불러도 된다.
   const unlockAudio = () => {
     try { if (typeof G.audio.unlock === 'function') G.audio.unlock(); } catch (e) { /* 소리 없음 */ }
   };
   ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach((name) => {
-    root.addEventListener(name, unlockAudio, { capture: true, passive: true });
+    root.addEventListener(name, unlockAudio, { capture: true, passive: true, signal });
   });
 
   // 풀이 말풍선: 용어를 탭하면 열리고, 다른 곳을 탭하면 그 탭은 말풍선만 닫는다.
@@ -638,16 +766,35 @@ export function createGame(opts) {
       return;
     }
     if (G.pop.isOpen) { G.pop.close(); e.stopPropagation(); e.preventDefault(); }
-  }, true);
+  }, { capture: true, signal });
 
   const persist = () => { if (G.mode !== 'title') G.save(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
-  window.addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }, { signal });
+  window.addEventListener('pagehide', persist, { signal });
+
+  // ── 거두기 ── 저장하고, 장면 · 시트 · 소리를 닫고, 귀와 타이머를 모두 뗀 뒤 root 를 비운다.
+  G.destroy = () => {
+    if (life.dead) return;
+    persist();
+    G.closeSheet(true);
+    G.leaveNode();
+    G.scope.dispose();
+    G.setStepper(null);
+    G.heart(0);
+    ambient(null);
+    try { if (typeof G.audio.stopAll === 'function') G.audio.stopAll(); } catch (e) { /* 소리 없음 */ }
+    life.dispose();
+    clear(root);
+    root.className = rootClass;
+    ['mode', 'lamp', 'stageMode'].forEach((k) => { delete root.dataset[k]; });
+    if (window.__J1645__ === api) delete window.__J1645__;
+  };
 
   // ── 디버그 훅(계약 §7.6) ──
   const waitIdle = (limitMs, done) => {
     const t0 = Date.now();
     const poll = () => {
+      if (life.dead) { done(false); return; }
       if (G.isIdle()) { done(true); return; }
       if (Date.now() - t0 > limitMs) { done(false); return; }
       setTimeout(poll, G.turbo ? 4 : 30);
@@ -668,7 +815,7 @@ export function createGame(opts) {
       type: G.node ? G.node.type : null,
       mode: G.mode,
     }),
-    startChapter: (id) => { G.closeSheet(true); G.startChapter(id); return api.where(); },
+    startChapter: (id, opts) => { G.closeSheet(true); G.startChapter(id, opts); return api.where(); },
     goto: (id) => {
       const ch = findChapterOf(id);
       G.closeSheet(true);
@@ -705,6 +852,7 @@ export function createGame(opts) {
     chapterNodeIds: (chapterId) => (chapterMap[chapterId] ? Object.keys(chapterMap[chapterId].nodes) : []),
     resetVisited: () => { visited.clear(); Object.keys(chosen).forEach((k) => delete chosen[k]); Object.keys(turns).forEach((k) => delete turns[k]); },
     toTitle: () => { G.toTitle(); return api.where(); },
+    destroy: () => G.destroy(),
   };
   let debug = false;
   try { debug = /[?&]debug=1(?:&|$)/.test(window.location.search) || window.location.hash === '#debug'; } catch (e) { debug = false; }

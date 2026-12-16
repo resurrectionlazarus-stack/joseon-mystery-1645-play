@@ -2,7 +2,9 @@
 //
 // 단계: fragments(찢기고 그을린 조각을 칸에 맞춘다) → heat(촛불로 백반 글씨를 그을려 낸다).
 // 설정에 있는 단계만 차례로 진행한다. stage(위)는 보는 화면, pad(아래)는 조작부다.
-// 이 모듈은 import가 없다. 소리·햅틱·그림은 ctx로 받는다.
+// 들여오는 것은 순수 도우미(validate.js)뿐이다. 소리·햅틱·그림은 ctx로 받는다.
+
+import { isObj, isString as isStr, isNum, isInt, clamp, outside, badIndex, chars, hasBreak, show } from './validate.js';
 
 export const TYPE = 'candle';
 
@@ -36,12 +38,6 @@ const BAND_TOP = 0.04;
 const BAND_BOTTOM = 0.96;
 
 // ── 순수 도우미 (Node 안전) ────────────────────────────────────────────────────────────────
-function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function isStr(v) { return typeof v === 'string'; }
-function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
-function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-function chars(s) { return Array.from(String(s)); }
-function show(v) { try { return JSON.stringify(v); } catch (e) { return String(v); } }
 
 function glyphCount(s) {
   let n = 0;
@@ -95,7 +91,7 @@ function fragmentOrder(f) {
   const n = f.pieces.length;
   const out = new Array(n).fill(null);
   for (const p of f.pieces) {
-    if (!isObj(p) || !isStr(p.id) || !Number.isInteger(p.slot) || p.slot < 0 || p.slot >= n || out[p.slot] !== null) return null;
+    if (!isObj(p) || !isStr(p.id) || badIndex(p.slot, n) || out[p.slot] !== null) return null;
     out[p.slot] = p.id;
   }
   return out;
@@ -120,11 +116,11 @@ function checkHeat(h, attempt) {
 function textErrors(value, where, min, max, errs) {
   if (!isStr(value)) { errs.push(where + ': 문자열이 아니다.'); return false; }
   if (value !== value.trim()) errs.push(where + ': 앞뒤에 공백이 있다.');
-  if (/[\n\r\t]/.test(value)) errs.push(where + ': 줄바꿈이나 탭은 쓸 수 없다.');
+  if (hasBreak(value)) errs.push(where + ': 줄바꿈이나 탭은 쓸 수 없다.');
   if (/ {2,}/.test(value)) errs.push(where + ': 공백이 연달아 있다.');
   if (/\[\[|\]\]|[<>]/.test(value)) errs.push(where + ': 풀이 마크업([[ ]])이나 HTML은 쓸 수 없다.');
   const n = glyphCount(value);
-  if (n < min || n > max) errs.push(where + ': 공백을 뺀 글자 수가 ' + n + '자다. ' + min + '~' + max + '자여야 한다.');
+  if (outside(n, min, max)) errs.push(where + ': 공백을 뺀 글자 수가 ' + n + '자다. ' + min + '~' + max + '자여야 한다.');
   return true;
 }
 
@@ -132,8 +128,8 @@ function validateFragments(f, sol, errs) {
   const P = 'fragments';
   if (!isObj(f)) { errs.push(P + ': 객체가 아니다.'); return; }
   textErrors(f.caption, P + '.caption', 1, LABEL_MAX, errs);
-  const colsOk = Number.isInteger(f.cols) && f.cols >= COLS_MIN && f.cols <= COLS_MAX;
-  const rowsOk = Number.isInteger(f.rows) && f.rows >= ROWS_MIN && f.rows <= ROWS_MAX;
+  const colsOk = isInt(f.cols) && !outside(f.cols, COLS_MIN, COLS_MAX);
+  const rowsOk = isInt(f.rows) && !outside(f.rows, ROWS_MIN, ROWS_MAX);
   if (!colsOk) errs.push(P + '.cols는 ' + COLS_MIN + '~' + COLS_MAX + '의 정수여야 한다: ' + show(f.cols));
   if (!rowsOk) errs.push(P + '.rows는 ' + ROWS_MIN + '~' + ROWS_MAX + '의 정수여야 한다: ' + show(f.rows));
   if (!Array.isArray(f.pieces)) { errs.push(P + '.pieces: 배열이 아니다.'); return; }
@@ -152,7 +148,7 @@ function validateFragments(f, sol, errs) {
     if (!isStr(p.id) || !p.id) { errs.push(W + '.id가 없다.'); shapeOk = false; }
     else if (ids.has(p.id)) { errs.push(W + '.id가 겹친다: ' + p.id); shapeOk = false; }
     else ids.add(p.id);
-    if (!Number.isInteger(p.slot) || p.slot < 0 || p.slot >= n) {
+    if (badIndex(p.slot, n)) {
       errs.push(W + '.slot은 0~' + (n - 1) + '의 정수여야 한다: ' + show(p.slot)); shapeOk = false;
     } else if (slots.has(p.slot)) {
       errs.push(W + '.slot이 겹친다: ' + p.slot); shapeOk = false;
@@ -180,7 +176,7 @@ function validateHeat(h, sol, errs) {
       errs.push(P + '.paper.asset이 에셋 id가 아니다: ' + show(h.paper.asset));
     }
   }
-  if (!isNum(h.threshold) || h.threshold < THR_MIN - EPS || h.threshold > THR_MAX + EPS) {
+  if (!isNum(h.threshold) || outside(h.threshold, THR_MIN, THR_MAX, EPS)) {
     errs.push(P + '.threshold는 ' + THR_MIN + '~' + THR_MAX + '의 수여야 한다: ' + show(h.threshold));
   }
   if (h.scorch !== undefined && typeof h.scorch !== 'boolean') errs.push(P + '.scorch는 true/false여야 한다: ' + show(h.scorch));
@@ -190,7 +186,7 @@ function validateHeat(h, sol, errs) {
   if (!hiddenOk) errs.push(P + '.hidden: 배열이 아니다.');
   else {
     const n = h.hidden.length;
-    if (n < HIDDEN_MIN || n > HIDDEN_MAX) { errs.push(P + '.hidden은 ' + HIDDEN_MIN + '~' + HIDDEN_MAX + '줄이어야 한다: ' + n + '줄'); hiddenOk = false; }
+    if (outside(n, HIDDEN_MIN, HIDDEN_MAX)) { errs.push(P + '.hidden은 ' + HIDDEN_MIN + '~' + HIDDEN_MAX + '줄이어야 한다: ' + n + '줄'); hiddenOk = false; }
     const ids = new Set();
     h.hidden.forEach((line, i) => {
       const W = P + '.hidden[' + i + ']';
@@ -199,8 +195,8 @@ function validateHeat(h, sol, errs) {
       else if (ids.has(line.id)) { errs.push(W + '.id가 겹친다: ' + line.id); hiddenOk = false; }
       else ids.add(line.id);
       textErrors(line.text, W + '.text', LINE_MIN, LINE_MAX, errs);
-      if (!isNum(line.x) || line.x < X_MIN - EPS || line.x > X_MAX + EPS) errs.push(W + '.x는 ' + X_MIN + '~' + X_MAX + ' 안이어야 한다: ' + show(line.x));
-      if (!isNum(line.y) || line.y < Y_MIN - EPS || line.y > Y_MAX + EPS) { errs.push(W + '.y는 ' + Y_MIN + '~' + Y_MAX + ' 안이어야 한다: ' + show(line.y)); hiddenOk = hiddenOk && isNum(line.y); }
+      if (!isNum(line.x) || outside(line.x, X_MIN, X_MAX, EPS)) errs.push(W + '.x는 ' + X_MIN + '~' + X_MAX + ' 안이어야 한다: ' + show(line.x));
+      if (!isNum(line.y) || outside(line.y, Y_MIN, Y_MAX, EPS)) { errs.push(W + '.y는 ' + Y_MIN + '~' + Y_MAX + ' 안이어야 한다: ' + show(line.y)); hiddenOk = hiddenOk && isNum(line.y); }
       if (isNum(line.y)) ys.push({ y: line.y, i });
     });
     ys.sort((a, b) => a.y - b.y);
@@ -475,6 +471,10 @@ export function mount(ctx) {
   function sfx(name) { try { if (ctx.audio && typeof ctx.audio.sfx === 'function') ctx.audio.sfx(name); } catch (e) { /* 소리는 없어도 된다 */ } }
   function buzz(kind) { try { if (ctx.haptics && typeof ctx.haptics[kind] === 'function') ctx.haptics[kind](); } catch (e) { /* 햅틱은 없어도 된다 */ } }
   function say(text) { try { if (typeof ctx.say === 'function') ctx.say(text); } catch (e) { /* 독백 영역이 없어도 된다 */ } }
+  // 머리의 '손이 할 일' 한 줄과 가까움의 빛(셸이 받아 준다 — 없어도 된다). 첫 단계에서는 설정의 guide 가 앞선다
+  function guide(text) { try { if (typeof ctx.guide === 'function' && !(phaseIndex === 0 && isStr(cfg.guide) && cfg.guide.trim())) ctx.guide(text); } catch (e) { /* 셸의 몫 */ } }
+  let nearShown = 0;
+  function near(v) { if (v === nearShown) return; nearShown = v; try { if (typeof ctx.near === 'function') ctx.near(v); } catch (e) { /* 셸의 몫 */ } }
 
   function el(tag, cls, text) {
     const node = doc.createElement(tag);
@@ -1517,6 +1517,19 @@ export function mount(ctx) {
       if (scorchOn && hot > SCORCH_AT) scorch(hottest);
     }
 
+    // 불꽃이 아직 떠오르지 않은 글씨에 얼마나 가까운가(0~1). 글씨가 열을 받는 거리에 들면 1
+    function closeness() {
+      const fx = flame.x - hs.paper.x;
+      const fy = flame.y - hs.paper.y;
+      const touch = clamp(hs.paper.w * 0.064, 19, 27);
+      let best = Infinity;
+      for (const ln of lines) {
+        if (ln.read) continue;
+        for (const gl of ln.glyphs) if (!gl.on) best = Math.min(best, Math.hypot(gl.x - fx, gl.y - fy));
+      }
+      return clamp((touch * 5 - best) / (touch * 4), 0, 1);
+    }
+
     function scorch(cell) {
       const p = hs.paper;
       const nx = clamp((flame.x - p.x) / p.w, 0.03, 0.97);
@@ -1639,6 +1652,7 @@ export function mount(ctx) {
       const travelling = Math.hypot(tx - flame.x, ty - flame.y) > 0.6 || Math.abs((ptr.down ? 1 : 0) - flame.lit) > 0.02;
       const blocked = clock < blockUntil;
       if (ptr.down && !blocked && !finishing && Math.hypot(tx - flame.x, ty - flame.y) < 26) applyHeat(dt);
+      near(ptr.down && !blocked && !finishing ? closeness() : 0);
       if (finishing && !finished) develop(dt);
       const coolingOn = cool(dt);
       if (fieldDirty) {
@@ -1851,6 +1865,7 @@ export function mount(ctx) {
       },
     };
     heat = api;
+    guide('손가락을 종이에 대고 불을 천천히 옮긴다');
     countEl.textContent = '판독 0 / ' + lines.length;
     layout();
     later(() => { root.classList.add('is-in'); rowsEl.classList.remove('is-enter'); }, 20);

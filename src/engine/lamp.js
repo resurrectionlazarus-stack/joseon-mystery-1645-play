@@ -1,5 +1,5 @@
 // 엔진 보조 — 등잔불 토글과 야경 순찰 노드.
-import { createPatrol, PATROL_LEAK_GRACE_MS, PATROL_LEAK_FIRST_MS } from './patrol.js';
+import { createPatrol, PATROL_LEAK_GRACE_MS, PATROL_LEAK_FIRST_MS, PATROL_STILL_GRACE_MS } from './patrol.js';
 
 // 창호지에 비치는 그림자 그림(4차 발주). 납품 전에는 patrol.js 가 선 그림자를 그린다.
 const SHADOW_ART = { footsteps: 'sil_patrol_guard', cough: 'sil_patrol_eunuch', lantern: 'sil_patrol_lantern' };
@@ -27,14 +27,20 @@ const LINES_ON = [
 ];
 const LINE_NOT_YET = '그림자가 아직 창호지 위에 있다.';
 const LINE_READ_FIRST = '숨을 고르는 중이다. 불은 조금 뒤에 켠다.';
+const LINE_READ_FIRST_COVERED = '숨을 고르는 중이다. 소매는 조금 뒤에 걷는다.';
 const LINE_INVITE = '기척이 멀어졌다.';
 const LABEL_LAMP = '등잔';
 const LABEL_RELIGHT = '다시 등잔을 켠다';
-const LABEL_HOLD = '누르고 있는다';
+const LABEL_HOLD = '꾹 누른다';
+const LABEL_UNCOVER = '소매를 걷는다';   // 누르고 버틴 등잔은 꺼진 적이 없다
 const LINE_FREEZE = '발소리가 멎었다. 그림자가 창호지 한가운데 서 있다.';
 const LINE_FEINT_WARN = '심지로 가던 손이 멎었다. 그림자가 아직 문 앞에 있다.';
 const LINE_HOLDING = '손을 떼지 않는다. 소매 안에서 불이 숨을 쉰다.';
+// 4막: 그림자가 멈춰 서기 전에 미리 읽힌다 — 경고창은 누르는 순간 걷히므로 여기서 한 번 더 말해 둔다
+const LINE_COVERED = '그대로 누른다. 그림자가 멈춰 서도 손을 떼지 않는다.';
 const LINE_SLIP = '손을 뗐다. 불빛이 샌다. 얼른 다시 누른다.';
+const LINE_STILL = '그림자가 멈춰 섰다. 이쪽을 듣는다. 손을 떼지 않는다.';
+const LINE_STILL_SLIP = '손을 뗐다. 그림자가 이쪽을 듣는다. 지금 다시 누른다.';
 const LINE_HOLD_DONE = '기척이 멀어졌다. 이제 손을 뗀다.';
 const CAUGHT_LINES = {
   footsteps: '발소리가 멈췄다. 나는 그 밤을 다시 떠올린다.',
@@ -82,10 +88,16 @@ export function installLamp(G) {
   // ── patrol 노드 ──
   G.runners.patrol = (node, scope) => {
     const variant = node.variant;
-    const trial = node.hold ? 'hold' : node.feint ? 'feint' : '';
+    // hold 와 feint 를 함께 단 순찰(4막)은 'still' — 가린 채 버티는데 그림자가 한가운데서 멈춰 엿듣는다
+    const trial = node.hold ? (node.feint ? 'still' : 'hold') : node.feint ? 'feint' : '';
+    const covering = trial === 'hold' || trial === 'still';
     let patrol = null;
     let beatsDone = false;
-    let leakTimer = 0;     // hold: 손을 뗀 뒤의 유예
+    let dark = null;       // 어둠 속 독백을 넘기는 손잡이(hold · still 에서는 그림자의 걸음이 넘긴다)
+    let leakTimer = null;  // hold · still: 손을 뗀 뒤의 유예
+    let armLeak = null;    // 유예를 새로 잰다(손을 뗀 채로 그림자가 멈춰 서면 남은 틈이 짧아진다)
+    let listened = false;  // still: 그림자가 이미 한 번 멈췄다 갔다
+    const holdingLine = () => (trial === 'still' && !listened ? LINE_COVERED : LINE_HOLDING);
     const patrolRoot = () => els.patrol.querySelector('.j-pt') || els.patrol;
 
     const relight = () => {
@@ -97,10 +109,10 @@ export function installLamp(G) {
     };
 
     const invite = () => {
-      if (trial === 'hold' && patrol && patrol.phase === 'passed' && !beatsDone) G.note(LINE_HOLD_DONE, 2200);
+      if (covering && patrol && patrol.phase === 'passed' && !beatsDone) { G.note(LINE_HOLD_DONE, 2200); els.lampLabel.textContent = LABEL_LAMP; }
       if (!beatsDone || !patrol || patrol.phase !== 'passed') return;
       els.btnLamp.classList.add('j-lamp-invite');
-      els.lampLabel.textContent = LABEL_RELIGHT;
+      els.lampLabel.textContent = covering ? LABEL_UNCOVER : LABEL_RELIGHT;
       G.note(LINE_INVITE, 0);
       G.setStepper(relight);
     };
@@ -111,7 +123,7 @@ export function installLamp(G) {
       root.classList.add('j-hiding');
       G.clearStory();
       // 어둠 속 독백은 걸음마다 넘기되, 다 읽은 뒤에는 그림자가 지나갈 때까지 기다린다.
-      G.playBeats(node.hiddenText, { dark: true, dim: true }, () => {
+      dark = G.playBeats(node.hiddenText, { dark: true, dim: true }, () => {
         beatsDone = true;
         G.clearStory();
         invite();
@@ -125,9 +137,9 @@ export function installLamp(G) {
         if (patrol.poke() === 'warn') G.note(LINE_FEINT_WARN, 1600);
         return;
       }
-      if (trial === 'hold' && patrol.phase === 'hidden') return;   // 누르고 있는 손이 하는 일이다
+      if (covering && patrol.phase === 'hidden') return;   // 누르고 있는 손이 하는 일이다
       if (patrol.phase === 'passed' && beatsDone) { relight(); return; }
-      if (patrol.phase === 'hidden' || patrol.phase === 'passed') G.note(beatsDone ? LINE_NOT_YET : LINE_READ_FIRST, 1800);
+      if (patrol.phase === 'hidden' || patrol.phase === 'passed') G.note(beatsDone ? LINE_NOT_YET : covering ? LINE_READ_FIRST_COVERED : LINE_READ_FIRST, 1800);
     };
 
     const startAlert = () => {
@@ -148,8 +160,19 @@ export function installLamp(G) {
         alertHost: els.extra,
         lampButton: els.btnLamp,
         trial,
-        onFreeze: () => G.note(LINE_FREEZE, 0),
-        onThaw: () => G.note(''),
+        onFreeze: () => {
+          if (trial !== 'still') { G.note(LINE_FREEZE, 0); return; }
+          root.classList.add('j-still-listen');
+          listened = true;
+          if (dark) dark.to(1);
+          if (leakTimer && armLeak) armLeak(); else G.note(LINE_STILL, 0);
+        },
+        onThaw: () => {
+          root.classList.remove('j-still-listen');
+          if (trial === 'still' && dark) dark.to(2);
+          if (trial !== 'still') G.note(''); else if (!leakTimer) G.note(holdingLine(), 0);
+        },
+        onHalf: () => { if (trial === 'hold' && dark) dark.to(1); },
         audio: G.audio,
         haptics: G.haptics,
         reducedMotion: G.reduced,
@@ -161,6 +184,7 @@ export function installLamp(G) {
           G.setTap(null);
           G.setStepper(null);
           root.classList.add('j-caught');
+          root.classList.remove('j-still-listen');
         },
         onCaught: () => {
           G.clearStory();
@@ -177,7 +201,7 @@ export function installLamp(G) {
         onPassed: () => invite(),
       });
       G.patrol = { tap, get phase() { return patrol.phase; } };
-      if (trial === 'hold') {
+      if (covering) {
         // 롱프레스 숨죽이기: 누르는 동안 소매가 불을 덮는다. 떼면 틈(처음 1.5초, 그 뒤 0.7초) 안에 다시 덮어야 한다.
         // 손이 닿아 있는지는 포인터와 터치 두 신호로 본다 — 폰에서는 손가락이 그대로인데도 포인터가 먼저 끊기는 일이 있다
         // (pointercancel · lostpointercapture). 둘 중 하나라도 닿아 있으면 뗀 것으로 치지 않는다.
@@ -190,19 +214,26 @@ export function installLamp(G) {
           if (!patrol) return;
           try { if (e && e.pointerId !== undefined) els.btnLamp.setPointerCapture(e.pointerId); } catch (err) { /* 캡처 실패는 무시 */ }
           els.btnLamp.classList.add('j-lamp-held');
-          if (leakTimer) { scope.cancel(leakTimer); leakTimer = 0; patrolRoot().classList.remove('j-pt-slip'); G.note(LINE_HOLDING, 0); }
-          if (patrol.phase === 'alert') { hide(); G.note(LINE_HOLDING, 0); }
+          if (leakTimer) { leakTimer.stop(); leakTimer = null; patrolRoot().classList.remove('j-pt-slip'); G.note(patrol.frozen ? LINE_STILL : holdingLine(), 0); }
+          if (patrol.phase === 'alert') { hide(); G.note(holdingLine(), 0); }
         };
+        // 손을 뗀 채로 grace 가 지나면 샌다. 그림자가 멈춰 엿듣는 동안(still)에는 처음이라도 짧다
+        // 전화 · 알림으로 화면을 떠난 동안에는 재지 않고(ticker), 돌아오면 처음 뗀 때만큼 넉넉히 새로 잰다
+        armLeak = (back) => {
+          if (leakTimer) leakTimer.stop();
+          G.note(patrol.frozen ? LINE_STILL_SLIP : LINE_SLIP, 0);
+          const grace = G.turbo ? 20 : back ? PATROL_LEAK_FIRST_MS : patrol.frozen ? PATROL_STILL_GRACE_MS : slips <= 1 ? PATROL_LEAK_FIRST_MS : PATROL_LEAK_GRACE_MS;
+          leakTimer = scope.ticker(grace, null, () => { leakTimer = null; if (patrol && patrol.phase === 'hidden') patrol.leak(); });
+        };
+        scope.on(document, 'visibilitychange', () => { if (!document.hidden && leakTimer && patrol) armLeak(true); });
         const release = () => {
           if (ptrDown || touchDown) return;   // 다른 신호로는 아직 손이 닿아 있다
           els.btnLamp.classList.remove('j-lamp-held');
           if (!patrol || patrol.phase !== 'hidden' || leakTimer) return;
           patrolRoot().classList.add('j-pt-slip');
-          G.note(LINE_SLIP, 0);
           try { G.haptics.warning(); } catch (err) { /* 햅틱 없음 */ }
-          const grace = G.turbo ? 20 : (slips === 0 ? PATROL_LEAK_FIRST_MS : PATROL_LEAK_GRACE_MS);
           slips += 1;
-          leakTimer = scope.timeout(() => { leakTimer = 0; if (patrol && patrol.phase === 'hidden') patrol.leak(); }, grace);
+          armLeak();
         };
         const ptrOn = (e) => {
           if (e && e.pointerType === 'mouse' && e.button !== 0) return;
@@ -238,7 +269,7 @@ export function installLamp(G) {
       scope.add(() => {
         if (patrol) patrol.destroy();
         G.patrol = null;
-        root.classList.remove('j-patrolling', 'j-hiding', 'j-caught', 'j-caught-line');
+        root.classList.remove('j-patrolling', 'j-hiding', 'j-caught', 'j-caught-line', 'j-still-listen');
         els.btnLamp.classList.remove('j-lamp-invite');
         els.lampLabel.textContent = LABEL_LAMP;
         G.note('');

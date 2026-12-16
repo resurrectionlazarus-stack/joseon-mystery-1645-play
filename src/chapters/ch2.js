@@ -4,7 +4,7 @@ export const chapter = {
   act: 2,
   title: '바꿔 친 사발',
   subtitle: '1645년 4월 24일 밤 · 관측대와 약방 처마 밑',
-  estMinutes: 6,
+  estMinutes: 8,
   start: 'c2_001',
   caught: [
     { t: '등롱 불빛이 내 소매에 멎었다. 빗소리가 멀어졌다.', sfx: 'creak', bpm: 144 },

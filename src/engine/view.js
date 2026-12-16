@@ -1,11 +1,15 @@
-// 엔진 보조 — 화면 뼈대(#stage 40% / #panel 60%)와 무대 연출.
+// 엔진 보조 — 화면 뼈대(#stage / #panel)와 무대 연출. 둘의 비율은 장면마다 다르다(G.syncStage, 숫자는 main.css '무대 비율').
 // installView(G) 가 G.els 와 무대 함수들을 단다.
 import { el, clear, button, putSvg, whenReady, fitText, px } from './ui.js';
 import { renderMarkup, createPopover } from './gloss.js';
-import { breakLines } from './linebreak.js';
+import { breakLines, unbreakLines } from './linebreak.js';
 import { ensoSvg, sealSvg } from './seal.js';
 
 const KO_N = ['', '한', '두', '세'];
+// 납품된 배경 · CG 한 장의 크기(발주 규격 9:16) — main.css .j-bg.j-fullart 와 같은 비율
+const ART_W = 1080;
+const ART_H = 1920;
+const STAGE_MS = 380; // 무대 비율이 바뀌는 시간
 
 // 도크 아이콘 — 무대 그림(art.js · art_items.js)과 같은 다섯 색, 면(fill)으로 그리고 먹 선으로 얕게 새긴다. 빛은 왼쪽 위.
 const DOCK_SVG = (body) => '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" class="j-dicon">' + body + '</svg>';
@@ -58,9 +62,10 @@ export function installView(G) {
   clear(root);
   root.classList.add('j-app');
   root.dataset.mode = 'title';
+  root.dataset.stageMode = 'inspect';
   root.dataset.lamp = 'on';
 
-  // ── 무대(상단 40%) — 조작 요소 없음 ──
+  // ── 무대(위) — 조작 요소 없음 ──
   const stage = el('div', 'j-stage');
   stage.id = 'stage';
   const inner = el('div', 'j-stage-inner');
@@ -71,7 +76,8 @@ export function installView(G) {
   const bust = el('div', 'j-bust');
   const record = el('div', 'j-record');
   const titleArt = el('div', 'j-titleart');
-  [bgA, bgB, shade, show, bust, record, titleArt].forEach((n) => inner.appendChild(n));
+  const floor = el('div', 'j-floor'); // 글 패널로 이어지는 먹 그림자 — 비율이 바뀔 때 패널의 윗변을 따라간다
+  [bgA, bgB, shade, floor, show, bust, record, titleArt].forEach((n) => inner.appendChild(n));
   const pzwrap = el('div', 'j-pzwrap');
   const pzstage = el('div', 'j-pzstage');
   pzwrap.appendChild(pzstage);
@@ -110,7 +116,7 @@ export function installView(G) {
   shut.appendChild(el('i', 'j-shut-r'));
   [inner, pzwrap, patrol, fxVig, fxBlood, fxFlash, fxBlack, shut, say, eyes].forEach((n) => stage.appendChild(n));
 
-  // ── 패널(하단 60%) ──
+  // ── 패널(아래) ──
   const panel = el('div', 'j-panel');
   panel.id = 'panel';
   const dawn = el('div', 'j-dawn');
@@ -190,6 +196,8 @@ export function installView(G) {
   G.setMode = (mode) => {
     G.mode = mode;
     root.dataset.mode = mode;
+    // 'story' 로 돌아갈 때는 다음 장면(G.setScene)이 정해진 뒤에 비율을 잡는다 — 앞 장면의 비율로 한 번 출렁이지 않게
+    if (mode !== 'story') G.syncStage();
     if (typeof G.syncMusic === 'function') G.syncMusic();
   };
 
@@ -198,12 +206,34 @@ export function installView(G) {
   let bgTop = bgA;
   let bgNow = null;
   let sceneSeq = 0;
+  // 납품된 배경 · CG 는 9:16 이다. art.js 의 400×340 상자를 풀고 그림을 통째로 건다 — 무대가 높아지면 좌우를 자르는 대신
+  // 그림의 위아래가 더 보인다(걸리는 자리는 main.css 의 --art-focus). 선 그림 · 처음 화면의 표제 그림은 상자 그대로.
+  const hangFull = (host, assetId) => {
+    const svg = G.mode === 'title' ? null : host.querySelector('svg');
+    const im = svg ? svg.querySelector('image') : null;
+    host.classList.toggle('j-fullart', !!im);
+    host.classList.toggle('j-cgart', /^cg_/.test(assetId));
+    if (!im) return;
+    if (!svg.dataset.box) svg.dataset.box = svg.getAttribute('viewBox');
+    svg.setAttribute('viewBox', '0 0 ' + ART_W + ' ' + ART_H);
+    im.setAttribute('width', String(ART_W));
+    im.setAttribute('height', String(ART_H));
+  };
+  // 배경 그림이 끊겨 기준 그림 · 손그림으로 바뀌면(engine.js redraw) 걸린 자리도 그 그림에 맞춰 다시 건다
+  G.rehang = (svg) => {
+    const host = svg.parentNode;
+    if (host !== bgA && host !== bgB) return;
+    if (svg.dataset.box) svg.setAttribute('viewBox', svg.dataset.box);
+    hangFull(host, svg.getAttribute('data-art') || '');
+  };
   G.setScene = (assetId, instant) => {
-    if (!assetId || assetId === bgNow) return;
+    if (!assetId || assetId === bgNow) { if (assetId) G.syncStage(); return; }
     bgNow = assetId;
+    G.syncStage({ cut: instant });
     const seq = ++sceneSeq;
     const next = bgTop === bgA ? bgB : bgA;
     putSvg(next, G.svg(assetId), 'cover');
+    hangFull(next, assetId);
     whenReady(next, () => {
       if (seq !== sceneSeq) return;
       if (instant) { bgTop.classList.add('j-snap'); next.classList.add('j-snap'); }
@@ -214,6 +244,97 @@ export function installView(G) {
     });
   };
   G.sceneNow = () => bgNow;
+
+  // ── 무대 비율(data-stage-mode: normal · cg · patrol · inspect) ──
+  // 처음 화면 · 퍼즐 · 뒤지기 목록은 아래가 넓게, CG 장면 · 순찰은 무대가 높게, 나머지는 평소 비율.
+  // 선택지가 서면 CG 위라도 평소로 돌아와 손이 놓일 자리를 낸다(네 갈래부터는 뒤지기 목록만큼 — 낮은 폰에서도 한눈에 다 보인다). 사료 · 단서 · 엔딩 카드도 평소 비율이다 —
+  // 몇 줄짜리 종이라 무대가 높으면 빈 종이만 넓어진다. 노드가 바뀌는 사이(G.node 없음)에는 정하지 않는다.
+  const stageModeOf = () => {
+    if (G.mode === 'title' || G.mode === 'puzzle') return 'inspect';
+    if (G.mode === 'patrol') return 'patrol';
+    if (G.mode === 'ending') return 'normal';
+    if (!G.node) return '';
+    if (list.firstChild) return G.node.type === 'hub' || list.querySelectorAll('.j-choice').length > 3 ? 'inspect' : 'normal';
+    return /^cg_/.test(bgNow || '') && G.node.type !== 'record' && G.node.type !== 'clue' ? 'cg' : 'normal';
+  };
+  // 무대 높이와, 배경 그림의 위끝이 무대 위끝에서 떨어진 자리(px)
+  const stageGeo = () => {
+    const h = stage.offsetHeight;
+    const focus = parseFloat(getComputedStyle(bgTop).getPropertyValue('--art-focus'));
+    return { h, art: (h - (stage.offsetWidth * ART_H) / ART_W) * (focus >= 0 ? focus : 0.5) };
+  };
+  // 무대에 서 있는 것(말하는 인물 · 카드 · 홀로 선 인물)의 자리 — layout 값이라 움직이는 중에도 흔들리지 않는다
+  const riders = () => [[bust, null], [show.firstChild, show]].filter(([n, host]) => n && n.offsetWidth && (host || n).classList.contains('on'))
+    .map(([n, host]) => ({ n, w: n.offsetWidth, x: (host ? host.offsetLeft : 0) + n.offsetLeft + n.offsetWidth / 2, y: (host ? host.offsetTop : 0) + n.offsetTop + n.offsetHeight / 2 }));
+  const STAGE_EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)';
+  // 어긋난 만큼 되돌려 놓고 0 으로 푼다. 겹쳐 더하는 움직임(add)이라 도중에 또 바뀌어도 보이던 자리에서 이어진다
+  const sway = (r) => r.n.animate(
+    [{ transform: 'translate(' + r.x.toFixed(2) + 'px, ' + r.y.toFixed(2) + 'px) scale(' + r.s.toFixed(4) + ')' }, { transform: 'translate(0px, 0px) scale(1)' }],
+    { duration: STAGE_MS, easing: STAGE_EASE, composite: 'add' },
+  );
+  const strayed = (stood) => riders().map((r) => { const o = stood.find((q) => q.n === r.n); return o ? { n: r.n, x: o.x - r.x, y: o.y - r.y, s: o.w / r.w } : null; }).filter(Boolean);
+  // 겹쳐 더하는 움직임을 모르는 옛 브라우저(iOS 15)에서는 제자리의 transform 을 덮어써 인물이 옆으로 튄다 — 미끄러지지 않고 바로 바꾼다
+  const canAdd = typeof window.KeyframeEffect === 'function' && 'composite' in window.KeyframeEffect.prototype;
+  const still = () => G.turbo || G.reduced || !canAdd || typeof panel.animate !== 'function';
+  // 인물이 서거나 물러나면 카드가 자리를 내준다(main.css 의 :has) — 뚝 옮겨 앉지 않고 미끄러진다
+  const makeRoom = (change) => {
+    const stood = still() ? null : riders();
+    change();
+    if (stood) strayed(stood).filter((r) => Math.abs(r.x) + Math.abs(r.y) > 1 || Math.abs(r.s - 1) > 0.01).forEach(sway);
+  };
+  let flip = null; // 미끄러지는 중: { panel, art: 출발할 때 어긋난 px, ride: 서 있는 것마다 어긋난 { n, x, y, s }, anims }
+  let stageFor = 'title'; // 지금 비율을 정한 화면(G.mode)
+  // 남은 어긋남의 비율(1 → 0). 시간 함수까지 먹은 값이라 도중에 끊겨도 보이던 자리에서 이어진다
+  const flipLeft = () => {
+    const p = flip && flip.anims[0].effect ? flip.anims[0].effect.getComputedTiming().progress : 1;
+    return 1 - (p === null ? 1 : p);
+  };
+  const endFlip = () => {
+    if (!flip) return;
+    const { anims } = flip;
+    flip = null;
+    anims.forEach((a) => { a.onfinish = null; a.cancel(); });
+    root.classList.remove('j-flip');
+    stage.classList.remove('j-spill');
+    stage.style.removeProperty('--spill');
+  };
+  // 자리는 한 번에 바꾸고(layout 한 번) 어긋난 만큼을 transform 으로 되돌려 놓은 뒤 0 으로 푼다.
+  // 패널 = 윗변이 보이던 자리에서 · 인물과 카드 = 서 있던 자리에서 · 도크 = 패널의 움직임을 거꾸로 받아 제자리 · 그림 = 걸려 있던 자리에서 · 먹 그림자 = 패널의 윗변을 따라.
+  // opts.cut: 컷 전환(박자의 scene) — 새 그림은 제자리에 바로 꽂히고 패널만 미끄러진다
+  G.syncStage = (opts) => {
+    const mode = stageModeOf();
+    if (!mode) return;
+    const swap = stageFor !== G.mode && [stageFor, G.mode].some((m) => m === 'title' || m === 'puzzle'); // 화면이 통째로 바뀐다
+    stageFor = G.mode;
+    if (mode === root.dataset.stageMode) return;
+    const was = stageGeo();
+    const stood = riders();
+    if (flip) {
+      const k = flipLeft();
+      was.h += flip.panel * k;
+      was.art += flip.art * k;
+      flip.ride.forEach((r) => { const o = stood.find((q) => q.n === r.n); if (o) { o.x += r.x * k; o.y += (r.y + flip.art) * k; o.w *= 1 + (r.s - 1) * k; } });
+    }
+    endFlip();
+    root.dataset.stageMode = mode;
+    const now = stageGeo();
+    const dPanel = was.h - now.h;
+    const dArt = opts && opts.cut ? 0 : was.art - now.art;
+    if (Math.abs(dPanel) < 1) return;
+    fitRecord();
+    if (typeof G.refit === 'function') G.refit(); // 글은 새 높이에 맞춘다
+    if (swap || still()) return;
+    const slide = (node, px0, add) => node.animate(
+      [{ transform: 'translateY(' + px0.toFixed(2) + 'px)' }, { transform: 'translateY(0px)' }],
+      { duration: STAGE_MS, easing: STAGE_EASE, composite: add ? 'add' : 'replace' },
+    );
+    if (dPanel > 0) { stage.style.setProperty('--spill', Math.ceil(dPanel) + 'px'); stage.classList.add('j-spill'); }
+    root.classList.add('j-flip');
+    // 인물 · 카드는 서 있던 자리 · 크기에서 새 자리로 함께 미끄러진다(그림이 움직이는 몫은 뺀다)
+    const ride = strayed(stood).map((r) => Object.assign(r, { y: r.y - dArt }));
+    flip = { panel: dPanel, art: dArt, ride, anims: [slide(panel, dPanel), slide(dock, -dPanel, true), slide(inner, dArt, true), slide(floor, dPanel - dArt)].concat(ride.map(sway)) };
+    flip.anims[0].onfinish = endFlip;
+  };
 
   // ── show: 물건·문서는 액자, 인물은 흉상 ──
   // 같은 사람(같은 ID, 또는 2차 표정 변형과 그 기준 그림)이 무대 인물과 말하는 흉상으로 동시에 서면
@@ -226,7 +347,7 @@ export function installView(G) {
     const id = assetId || null;
     if (id === showNow) return;
     showNow = id;
-    show.classList.remove('on', 'j-show-por', 'j-rise');
+    show.classList.remove('on', 'j-rise'); // 인물(j-show-por)이었다면 사라지는 동안에도 인물의 모습 그대로
     syncPair();
     if (!id) return;
     clear(show);
@@ -249,18 +370,20 @@ export function installView(G) {
     if (id === bustNow) return;
     bustNow = id;
     syncPair();
-    if (!id) { bust.classList.remove('on'); return; }
+    if (!id) { makeRoom(() => bust.classList.remove('on')); return; }
     putSvg(bust, G.svg(id, { plain: true }), 'contain');
     whenReady(bust, () => {
       if (bustNow !== id) return;
       void bust.offsetWidth;
-      bust.classList.add('on');
+      makeRoom(() => bust.classList.add('on'));
     });
   };
 
   // ── 사료 카드 / 엔딩 카드 ──
+  let fitRecord = () => {}; // 떠 있는 카드의 글을 카드 높이에 다시 맞춘다(무대 비율 · 화면 크기가 바뀔 때)
   G.showRecord = (card) => {
     record.classList.remove('on', 'j-record-ending');
+    fitRecord = () => {};
     if (!card) return;
     clear(record);
     const sheet = el('div', 'j-record-sheet');
@@ -290,10 +413,11 @@ export function installView(G) {
     record.classList.toggle('j-record-ending', !!card.ending);
     record.classList.add('on');
     const base = Math.round(px(getComputedStyle(root).getPropertyValue('--j-body-px'), 0)) || Math.round(px(getComputedStyle(text).fontSize, 16));
-    let size = fitText(sheet, sheet, Math.max(13, base - 1), 9);
     // 사료 본문도 뜻 마디에서 줄을 바꾼다(엔딩 카드는 가운데라 줄 길이를 고르게). 줄이 늘어 넘치면 한 단계씩 작게.
-    if (recBody) {
-      const paras = Array.prototype.slice.call(recBody.children);
+    const paras = recBody ? Array.prototype.slice.call(recBody.children) : [];
+    fitRecord = () => {
+      paras.forEach(unbreakLines);
+      let size = fitText(sheet, sheet, Math.max(13, base - 1), 9);
       const rebreak = () => paras.forEach((p) => breakLines(p, { balanced: !!card.ending }));
       rebreak();
       let guard = 0;
@@ -302,8 +426,11 @@ export function installView(G) {
         sheet.style.fontSize = size + 'px';
         rebreak();
       }
-    }
+    };
+    fitRecord();
   };
+  let recTimer = 0;
+  G.life.on(window, 'resize', () => { G.life.cancel(recTimer); recTimer = G.life.timeout(() => fitRecord(), 120); });
 
   // ── 연출 ──
   const restart = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };

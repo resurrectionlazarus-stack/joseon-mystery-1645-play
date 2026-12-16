@@ -1,6 +1,6 @@
 // 엔진 보조 — 아래에서 올라오는 시트: 단서 궤짝, 수첩, 지나간 기록, 확인.
 // 시트는 패널(하단 60%) 높이 안에서만 뜬다. 무대에는 조작 요소를 올리지 않는다.
-import { el, clear, button } from './ui.js';
+import { el, clear, button, createScope } from './ui.js';
 import { renderMarkup } from './gloss.js';
 import { breakLines } from './linebreak.js';
 import { sealSvg, ringSvg } from './seal.js';
@@ -30,13 +30,15 @@ export function installSheets(G, version) {
     els.sheets.classList.remove('on');
     sheet.box.classList.remove('on');
     sheet.scrim.classList.remove('on');
+    sheet.scope.dispose(); // 시트의 귀와 타이머는 닫히는 순간 떨어진다(사라지는 0.3초 동안의 탭도 먹지 않는다)
     if (sheet.onClose) { try { sheet.onClose(); } catch (e) { G.warn('sheet close: ' + (e && e.message)); } }
     if (instant || G.turbo) finishClose(sheet);
-    else setTimeout(() => finishClose(sheet), 320);
+    else G.life.timeout(() => finishClose(sheet), 320);
     return true;
   };
 
   // opts: { title, cls, build(body, api), onClose, closeLabel, noClose }
+  // api.on(target, type, fn, opts) — 시트가 닫히면 함께 떨어지는 귀. build 안의 귀는 모두 이것으로 건다.
   G.openSheet = (opts) => {
     G.closeSheet(true);
     G.pop.close();
@@ -53,24 +55,26 @@ export function installSheets(G, version) {
     box.appendChild(foot);
     els.sheets.appendChild(scrim);
     els.sheets.appendChild(box);
-    const sheet = { scrim, box, onClose: o.onClose || null };
+    const sheet = { scrim, box, scope: createScope(), onClose: o.onClose || null };
     current = sheet;
     G.sheetOpen = true;
     const api = {
       body, foot, title,
+      on: sheet.scope.on,
+      later: sheet.scope.timeout,
       close: () => { if (current === sheet) G.closeSheet(); },
       setTitle: (t) => { title.textContent = t; },
       resetFoot: () => {
         clear(foot);
         if (!o.noClose) {
           const c = button('j-btn j-quiet', o.closeLabel || '닫는다');
-          c.addEventListener('click', api.close);
+          api.on(c, 'click', api.close);
           foot.appendChild(c);
         }
       },
     };
     api.resetFoot();
-    if (!o.noClose) scrim.addEventListener('click', api.close);
+    if (!o.noClose) api.on(scrim, 'click', api.close);
     if (o.build) o.build(body, api);
     els.sheets.classList.add('on');
     void box.offsetWidth;
@@ -218,28 +222,29 @@ export function installSheets(G, version) {
       built = true;
     };
     const onResize = () => { if (built && current === sheet) rebuild(); }; // 화면이 돌면 구멍 · 붓 원 · 방주를 다시 잰다
-    const sheet = { scrim: spot, box: spot, onClose: () => { window.removeEventListener('resize', onResize); if (onClose) onClose(); } };
+    const scope = createScope();
+    const sheet = { scrim: spot, box: spot, scope, onClose };
     current = sheet;
     G.sheetOpen = true;
-    window.addEventListener('resize', onResize);
+    scope.on(window, 'resize', onResize);
     let armed = false;
     const close = (e) => {
       if (e) { e.preventDefault(); e.stopPropagation(); }
       if (armed && current === sheet) G.closeSheet();
     };
     // 아무 데나 누르면 닫힌다. 펼쳐진 뒤 0.7초 전의 탭(글을 넘기던 손)은 삼킨다 — 밑의 선택지는 눌리지 않는다
-    spot.addEventListener('click', close);
-    spot.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') close(e); });
+    scope.on(spot, 'click', close);
+    scope.on(spot, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') close(e); });
     // 선택지가 솟아오르는 동안(j-rise-in 0.38s + 70ms 간격) 자리가 흔들린다 — 다 선 뒤에 잰다
     const settle = G.turbo ? 0 : 420 + 70 * Math.max(0, els.list.children.length - 1);
-    setTimeout(() => {
+    scope.timeout(() => {
       if (current !== sheet) return;
       rebuild();
       void spot.offsetWidth;
       spot.classList.add('on');
       try { spot.focus({ preventScroll: true }); } catch (err) { /* 포커스 없음 */ }
     }, settle);
-    setTimeout(() => { if (current === sheet) { armed = true; spot.classList.add('armed'); } }, settle + 700);
+    scope.timeout(() => { if (current === sheet) { armed = true; spot.classList.add('armed'); } }, settle + 700);
   };
   G.explainSus = (node) => openSpot('의심 — 아무 데나 누르면 이어진다', (spot) => buildSusSpot(spot, node), () => {
     if (G.demoEyes) G.demoEyes(false);
@@ -261,8 +266,8 @@ export function installSheets(G, version) {
         body.appendChild(el('p', 'j-confirm-text', o.text || ''));
         const yes = button('j-btn j-primary', o.yes || '그렇게 한다');
         const no = button('j-btn j-quiet', o.no || '그만둔다');
-        yes.addEventListener('click', () => { api.close(); if (o.onYes) o.onYes(); });
-        no.addEventListener('click', () => { api.close(); if (o.onNo) o.onNo(); });
+        api.on(yes, 'click', () => { api.close(); if (o.onYes) o.onYes(); });
+        api.on(no, 'click', () => { api.close(); if (o.onNo) o.onNo(); });
         api.foot.appendChild(yes);
         api.foot.appendChild(no);
         G.confirmYes = () => yes.click();
@@ -272,7 +277,7 @@ export function installSheets(G, version) {
   };
 
   // ── 단서 확대: 탭하면 두 배, 끌면 카드 안에서 움직인다 ──
-  const zoomCard = (clueId) => {
+  const zoomCard = (clueId, on) => {
     const card = el('div', 'j-zoom');
     const art = el('div', 'j-zoom-art');
     G.clueArt(art, clueId, false);
@@ -294,11 +299,11 @@ export function installSheets(G, version) {
       tx = Math.max(-mx, Math.min(mx, tx));
       ty = Math.max(-my, Math.min(my, ty));
     };
-    card.addEventListener('pointerdown', (e) => {
+    on(card, 'pointerdown', (e) => {
       drag = { x: e.clientX, y: e.clientY, tx, ty, moved: false, id: e.pointerId };
       try { card.setPointerCapture(e.pointerId); } catch (err) { /* 캡처 없이도 된다 */ }
     });
-    card.addEventListener('pointermove', (e) => {
+    on(card, 'pointermove', (e) => {
       if (!drag || drag.id !== e.pointerId) return;
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
@@ -312,8 +317,8 @@ export function installSheets(G, version) {
       art.classList.remove('j-dragging');
       if (!moved) { zoomed = !zoomed; tx = 0; ty = 0; apply(); try { G.haptics.tick(); } catch (err) { /* 햅틱 없음 */ } }
     };
-    card.addEventListener('pointerup', up);
-    card.addEventListener('pointercancel', (e) => { if (drag && drag.id === e.pointerId) { drag = null; art.classList.remove('j-dragging'); } });
+    on(card, 'pointerup', up);
+    on(card, 'pointercancel', (e) => { if (drag && drag.id === e.pointerId) { drag = null; art.classList.remove('j-dragging'); } });
     return card;
   };
 
@@ -338,7 +343,7 @@ export function installSheets(G, version) {
             G.clueArt(thumb, id, false);
             cell.appendChild(thumb);
             cell.appendChild(el('span', 'j-chest-name', info.name));
-            cell.addEventListener('click', () => detail(id));
+            api.on(cell, 'click', () => detail(id));
             wrap.appendChild(cell);
           });
           body.appendChild(wrap);
@@ -349,7 +354,7 @@ export function installSheets(G, version) {
           clear(body);
           body.classList.add('j-detail');
           api.setTitle(info.name);
-          body.appendChild(zoomCard(id));
+          body.appendChild(zoomCard(id, api.on));
           const txt = el('div', 'j-clue-text');
           if (info.short) txt.appendChild(el('p', 'j-clue-short', info.short));
           const lines = Array.isArray(info.detail) ? info.detail : [info.detail || ''];
@@ -366,9 +371,9 @@ export function installSheets(G, version) {
           requestAnimationFrame(() => txt.querySelectorAll('p').forEach((p) => breakLines(p)));
           clear(api.foot);
           const back = button('j-btn j-primary', '궤짝으로');
-          back.addEventListener('click', grid);
+          api.on(back, 'click', grid);
           const close = button('j-btn j-quiet', '닫는다');
-          close.addEventListener('click', api.close);
+          api.on(close, 'click', api.close);
           api.foot.appendChild(back);
           api.foot.appendChild(close);
         };
@@ -382,7 +387,7 @@ export function installSheets(G, version) {
     G.openSheet({
       title: '지나간 기록',
       cls: 'j-sheet-log',
-      build: (body) => {
+      build: (body, api) => {
         const log = S().log;
         if (!log.length) { body.appendChild(el('p', 'j-empty', LINE_EMPTY_LOG)); return; }
         const wrap = el('div', 'j-log');
@@ -393,7 +398,7 @@ export function installSheets(G, version) {
           wrap.appendChild(row);
         });
         body.appendChild(wrap);
-        setTimeout(() => { body.scrollTop = body.scrollHeight; }, 0);
+        api.later(() => { body.scrollTop = body.scrollHeight; }, 0);
       },
     });
   };
@@ -409,7 +414,7 @@ export function installSheets(G, version) {
           b.appendChild(el('span', 'j-book-label', label));
           const val = el('span', 'j-book-value', valueFn ? valueFn() : '');
           b.appendChild(val);
-          b.addEventListener('click', () => { onTap(); if (valueFn) val.textContent = valueFn(); });
+          api.on(b, 'click', () => { onTap(); if (valueFn) val.textContent = valueFn(); });
           body.appendChild(b);
           return b;
         };
@@ -439,6 +444,6 @@ export function installSheets(G, version) {
     });
   };
 
-  els.btnChest.addEventListener('click', () => { if (!G.pop.close()) G.openChest(); });
-  els.btnBook.addEventListener('click', () => { if (!G.pop.close()) G.openNotebook(); });
+  els.btnChest.addEventListener('click', () => { if (!G.pop.close()) G.openChest(); }, { signal: G.signal });
+  els.btnBook.addEventListener('click', () => { if (!G.pop.close()) G.openNotebook(); }, { signal: G.signal });
 }

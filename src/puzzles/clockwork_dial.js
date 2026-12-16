@@ -2,7 +2,9 @@
 // 동심 황동 링 2~4개를 돌려 12시 방향의 주홍 표식에 기호를 맞추고 [잠금쇠 당기기]로 판정한다.
 //   stage(위) : 보기만 한다. 참고 카드 한 장 + 지금 표식 아래 놓인 자리.
 //   pad(아래) : 다이얼(끌어서 돌린다) · 링별 한 칸 버튼 · 참고 넘김 · 잠금쇠.
-// import 없음. 소리·햅틱은 ctx로 받는다. 모듈 최상위에서는 DOM을 만지지 않는다(Node에서 import 가능).
+// 들여오는 것은 순수 도우미(validate.js)뿐이다. 소리·햅틱은 ctx로 받는다. 모듈 최상위에서는 DOM을 만지지 않는다(Node에서도 불러온다).
+
+import { isObj, isText, own, clamp, outside, badIndex, chars, charCount, trimCount, hasBlank, hasGloss } from './validate.js';
 
 export const TYPE = 'dial';
 
@@ -36,13 +38,7 @@ const WRONG_LINES = [
 
 /* ───────────────────────── 순수 도우미 ───────────────────────── */
 
-function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function isText(v) { return typeof v === 'string' && v.trim().length > 0; }
-function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
-function chars(s) { return Array.from(String(s)); }
 function mod(a, n) { return ((a % n) + n) % n; }
-function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-function hasBlank(s) { return /[\s\u0000-\u001f\u007f​-‍﻿]/.test(s); }
 
 // 폭을 '전각 글자' 단위로 센다. 한자·한글은 1, ASCII(로마 숫자 I·V·X 등)는 0.5, 빈칸은 0.3.
 function textUnits(s) {
@@ -98,7 +94,7 @@ export function validateConfig(config) {
   if (!Array.isArray(rings)) {
     errs.push('rings: 링 배열이 없다.');
   } else {
-    if (rings.length < RING_MIN || rings.length > RING_MAX) {
+    if (outside(rings.length, RING_MIN, RING_MAX)) {
       errs.push('rings: 링은 ' + RING_MIN + '~' + RING_MAX + '개여야 한다(지금 ' + rings.length + '개).');
     }
     const seenIds = new Set();
@@ -113,16 +109,16 @@ export function validateConfig(config) {
       else { seenIds.add(ring.id); idOk = true; }
 
       if (!isText(ring.label)) errs.push(at + '.label: 링 이름(문자열)이 없다.');
-      else if (chars(ring.label.trim()).length > LABEL_MAX) {
-        errs.push(at + '.label: ' + LABEL_MAX + '자 이하여야 한다(지금 ' + chars(ring.label.trim()).length + '자).');
-      } else if (/\[\[/.test(ring.label)) errs.push(at + '.label: 풀이 마크업([[ ]])을 쓸 수 없다.');
+      else if (trimCount(ring.label) > LABEL_MAX) {
+        errs.push(at + '.label: ' + LABEL_MAX + '자 이하여야 한다(지금 ' + trimCount(ring.label) + '자).');
+      } else if (hasGloss(ring.label)) errs.push(at + '.label: 풀이 마크업([[ ]])을 쓸 수 없다.');
 
       let count = -1;
       if (!Array.isArray(ring.symbols)) {
         errs.push(at + '.symbols: 기호 배열이 없다.');
       } else {
         count = ring.symbols.length;
-        if (count < SYMBOL_MIN || count > SYMBOL_MAX) {
+        if (outside(count, SYMBOL_MIN, SYMBOL_MAX)) {
           errs.push(at + '.symbols: 기호는 ' + SYMBOL_MIN + '~' + SYMBOL_MAX + '개여야 한다(지금 ' + count + '개).');
         }
         const seenSym = new Set();
@@ -149,7 +145,7 @@ export function validateConfig(config) {
             const sat = at + '.sub[' + j + ']';
             if (typeof sub !== 'string' || sub.length === 0) { errs.push(sat + ': 비어 있지 않은 문자열이어야 한다.'); return; }
             if (hasBlank(sub)) errs.push(sat + ": 빈칸을 넣을 수 없다('" + sub + "').");
-            if (chars(sub).length > SUB_MAX) errs.push(sat + ': 독음은 ' + SUB_MAX + "자 이하여야 한다('" + sub + "').");
+            if (charCount(sub) > SUB_MAX) errs.push(sat + ': 독음은 ' + SUB_MAX + "자 이하여야 한다('" + sub + "').");
           });
         }
       }
@@ -164,7 +160,7 @@ export function validateConfig(config) {
           ring.note.forEach((note, j) => {
             const nat = at + '.note[' + j + ']';
             if (typeof note !== 'string' || !note.trim()) { errs.push(nat + ': 비어 있지 않은 문자열이어야 한다.'); return; }
-            if (chars(note).length > NOTE_MAX) errs.push(nat + ': 읽음표 풀이는 ' + NOTE_MAX + "자 이하여야 한다('" + note + "').");
+            if (charCount(note) > NOTE_MAX) errs.push(nat + ': 읽음표 풀이는 ' + NOTE_MAX + "자 이하여야 한다('" + note + "').");
           });
         }
       }
@@ -196,7 +192,7 @@ export function validateConfig(config) {
     ringIds.forEach((id) => {
       if (!own(solution, id)) { errs.push("solution: 링 '" + id + "'의 답이 없다."); comparable = false; return; }
       const v = solution[id];
-      if (!Number.isInteger(v) || v < 0 || v >= ringSize[id]) {
+      if (badIndex(v, ringSize[id])) {
         errs.push('solution.' + id + ': 0~' + (ringSize[id] - 1) + ' 범위의 정수여야 한다(지금 ' + String(v) + ').');
         comparable = false;
         return;
@@ -217,7 +213,7 @@ export function validateConfig(config) {
   if (!Array.isArray(reference)) {
     errs.push('reference: 참고 카드 배열이 없다(1~4장).');
   } else {
-    if (reference.length < CARD_MIN || reference.length > CARD_MAX) {
+    if (outside(reference.length, CARD_MIN, CARD_MAX)) {
       errs.push('reference: 참고 카드는 ' + CARD_MIN + '~' + CARD_MAX + '장이어야 한다(지금 ' + reference.length + '장).');
     }
     reference.forEach((card, i) => {
@@ -225,10 +221,10 @@ export function validateConfig(config) {
       if (!isObj(card)) { errs.push(at + ': 카드가 객체가 아니다.'); return; }
       if (!isText(card.title)) errs.push(at + '.title: 카드 제목이 없다.');
       else {
-        if (chars(card.title.trim()).length > TITLE_MAX) {
-          errs.push(at + '.title: ' + TITLE_MAX + '자 이하여야 한다(지금 ' + chars(card.title.trim()).length + '자).');
+        if (trimCount(card.title) > TITLE_MAX) {
+          errs.push(at + '.title: ' + TITLE_MAX + '자 이하여야 한다(지금 ' + trimCount(card.title) + '자).');
         }
-        if (/\[\[/.test(card.title)) errs.push(at + '.title: 풀이 마크업([[ ]])을 쓸 수 없다.');
+        if (hasGloss(card.title)) errs.push(at + '.title: 풀이 마크업([[ ]])을 쓸 수 없다.');
       }
       if (!Array.isArray(card.lines) || card.lines.length === 0) {
         errs.push(at + '.lines: 줄이 한 줄 이상 있어야 한다.');
@@ -242,9 +238,9 @@ export function validateConfig(config) {
         const lat = at + '.lines[' + j + ']';
         if (!isText(line)) { errs.push(lat + ': 비어 있지 않은 문자열이어야 한다.'); linesOk = false; return; }
         if (/[\r\n]/.test(line)) { errs.push(lat + ': 줄바꿈 없이 한 줄로 쓴다(줄을 나누려면 배열 원소를 나눈다).'); linesOk = false; }
-        if (/\[\[/.test(line)) errs.push(lat + ': 풀이 마크업([[ ]])을 쓸 수 없다.');
-        if (chars(line).length > LINE_MAX) {
-          errs.push(lat + ': ' + LINE_MAX + '자 이하여야 한다(지금 ' + chars(line).length + '자).');
+        if (hasGloss(line)) errs.push(lat + ': 풀이 마크업([[ ]])을 쓸 수 없다.');
+        if (charCount(line) > LINE_MAX) {
+          errs.push(lat + ': ' + LINE_MAX + '자 이하여야 한다(지금 ' + charCount(line) + '자).');
           linesOk = false;
         }
       });
@@ -261,19 +257,19 @@ export function validateConfig(config) {
   // ── submitLabel · wrongLines (선택: 자물쇠가 아닌 물건 — 자명종 등) ──
   if (config.submitLabel !== undefined) {
     if (!isText(config.submitLabel)) errs.push('submitLabel: 비어 있지 않은 문자열이어야 한다.');
-    else if (chars(config.submitLabel.trim()).length > SUBMIT_MAX) {
-      errs.push('submitLabel: ' + SUBMIT_MAX + '자 이하여야 한다(지금 ' + chars(config.submitLabel.trim()).length + '자).');
-    } else if (/\[\[/.test(config.submitLabel)) errs.push('submitLabel: 풀이 마크업([[ ]])을 쓸 수 없다.');
+    else if (trimCount(config.submitLabel) > SUBMIT_MAX) {
+      errs.push('submitLabel: ' + SUBMIT_MAX + '자 이하여야 한다(지금 ' + trimCount(config.submitLabel) + '자).');
+    } else if (hasGloss(config.submitLabel)) errs.push('submitLabel: 풀이 마크업([[ ]])을 쓸 수 없다.');
   }
   if (config.wrongLines !== undefined) {
     const w = config.wrongLines;
-    if (!Array.isArray(w) || w.length < WRONG_MIN || w.length > WRONG_MAX) {
+    if (!Array.isArray(w) || outside(w.length, WRONG_MIN, WRONG_MAX)) {
       errs.push('wrongLines: ' + WRONG_MIN + '~' + WRONG_MAX + '줄의 배열이어야 한다.');
     } else {
       w.forEach((line, j) => {
         if (!isText(line)) errs.push('wrongLines[' + j + ']: 비어 있지 않은 문자열이어야 한다.');
-        else if (chars(line).length > WRONG_LINE_MAX) {
-          errs.push('wrongLines[' + j + ']: ' + WRONG_LINE_MAX + '자 이하여야 한다(지금 ' + chars(line).length + '자).');
+        else if (charCount(line) > WRONG_LINE_MAX) {
+          errs.push('wrongLines[' + j + ']: ' + WRONG_LINE_MAX + '자 이하여야 한다(지금 ' + charCount(line) + '자).');
         }
       });
     }
@@ -290,7 +286,7 @@ export function checkSolution(config, attempt = config ? config.solution : undef
     if (!own(config.solution, ring.id) || !own(attempt, ring.id)) return false;
     const want = config.solution[ring.id];
     const got = attempt[ring.id];
-    if (!Number.isInteger(want) || want < 0 || want >= ring.symbols.length) return false;
+    if (badIndex(want, ring.symbols.length)) return false;
     if (!Number.isInteger(got) || got !== want) return false;
   }
   return true;
@@ -409,6 +405,11 @@ export function mount(ctx) {
   const calm = () => !!ctx.reducedMotion || !!(motionQuery && motionQuery.matches);
 
   const sfx = (name) => { try { if (ctx.audio && typeof ctx.audio.sfx === 'function') ctx.audio.sfx(name); } catch (e) { /* 소리는 없어도 된다 */ } };
+  // 머리의 '손이 할 일' 한 줄: 참고가 여러 장이면 먼저 넘겨 보게 하고, 다 보았거나 고리에 손을 대면 맞추고 누르는 일로 바꾼다
+  const guide = (text) => { try { if (typeof ctx.guide === 'function' && !isText(config.guide)) ctx.guide(text); } catch (e) { /* 셸이 없을 때 */ } };
+  const unread = new Set(cards.length > 1 ? cards.map((c, i) => i) : []);
+  let browsing = unread.size > 0;
+  const toTurning = () => { if (browsing) { browsing = false; guide('고리를 돌려 표식에 맞추고 아래 단추를 누른다'); } };
   const hap = (kind) => { try { if (ctx.haptics && typeof ctx.haptics[kind] === 'function') ctx.haptics[kind](); } catch (e) { /* 진동은 없어도 된다 */ } };
 
   /* ── DOM 도우미 ── */
@@ -588,6 +589,7 @@ export function mount(ctx) {
       ring.shown = idx;
       renderRing(ring);
       flick(readCells[ring.i].sym);
+      toTurning();
       if (sound) click();
     }
   }
@@ -939,6 +941,7 @@ export function mount(ctx) {
   function showCard(index, turn) {
     if (!cardEl) return;
     cardIndex = mod(index, cards.length);
+    unread.delete(cardIndex);
     const card = cards[cardIndex];
     cardTitle.textContent = card.title;
     cardPage.textContent = cards.length > 1 ? (cardIndex + 1) + ' / ' + cards.length : '';
@@ -1112,6 +1115,7 @@ export function mount(ctx) {
     on(refBtn, 'click', () => {
       if (dead) return;
       showCard(cardIndex + 1, true);
+      if (!unread.size) toTurning();
       sfx('paper');
       hap('light');
     });
@@ -1209,6 +1213,8 @@ export function mount(ctx) {
   rings.forEach(renderRing);
   setActive(0);
   if (cards.length) showCard(0, false);
+  if (browsing) guide('참고 ' + cards.length + '장을 넘겨 보고 고리를 표식에 맞춘다');
+  else guide('고리를 돌려 표식에 맞추고 아래 단추를 누른다');
   layout();
 
   /* ── 핸들 ── */

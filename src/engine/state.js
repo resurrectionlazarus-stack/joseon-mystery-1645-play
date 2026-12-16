@@ -29,6 +29,7 @@ export function defaultSave() {
     hints: {},
     timeouts: {},
     snaps: {},
+    marks: null,     // 마지막 선택 앞에 섰을 때의 { f: 플래그, c: 단서 } — 처음 화면의 '마지막 선택 다시 하기'가 쓴다
     sus: 0,          // 눈(의심) — 막마다 0에서 시작, SUS_MAX 에 닿으면 들킨다
   };
 }
@@ -77,6 +78,7 @@ export function normalizeSave(raw) {
       d.snaps[k] = { f: uniq(strList(s.f)), h: hubs, s: Math.max(0, Math.min(SUS_MAX, Math.round(Number(s.s) || 0))) };
     }
   }
+  if (isObj(raw.marks)) d.marks = { f: uniq(strList(raw.marks.f)), c: uniq(strList(raw.marks.c)) };
   d.sus = Math.max(0, Math.min(SUS_MAX, Math.round(Number(raw.sus) || 0)));
   return d;
 }

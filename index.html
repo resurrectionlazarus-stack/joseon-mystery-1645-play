@@ -5,8 +5,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>1645, 회화나무가 본 밤</title>
-<meta name="claude:search" content="1645, 회화나무가 본 밤. 1645년 사월 창경궁, 오한으로 쓰러진 동궁의 주인을 살리려던 벽안의 예수회 수사의 72시간. 사흘 밤 동안 그는 서양 약을 들고 침전을 지키고, 창 밖의 회화나무가 그 밤들을 본다. 세로형 모바일 역사 추리 스릴러. 퍼즐 18개와 순찰 잠입, 다섯 막. 먹색과 한지, 황동빛의 어두운 화면.">
-<meta name="description" content="1645년 사월 창경궁. 동궁의 주인을 살리려던 이방인 수사의 72시간. 창 밖의 회화나무만이 그 사흘을 다 보았다. 세로형 모바일 역사 추리 스릴러.">
+<meta name="claude:search" content="1645, 회화나무가 본 밤. 1645년 사월 창경궁, 오한으로 쓰러진 동궁의 주인을 살리려던 벽안의 예수회 수사의 72시간. 사흘 밤 동안 그는 서양 약을 들고 침전을 지키고, 창 밖의 회화나무가 그 밤들을 본다. 세로형 모바일 역사 추리 스릴러. 퍼즐 10개와 순찰 4번, 다섯 막, 약 40분. 마지막 선택은 셋이고, 모은 단서와 마지막 추리가 그 끝을 바꾼다. 먹색과 한지, 황동빛의 어두운 화면.">
+<meta name="description" content="1645년 사월 창경궁. 동궁의 주인을 살리려던 이방인 수사의 72시간. 창 밖의 회화나무만이 그 사흘을 다 보았다. 퍼즐 10개, 순찰 4번, 다섯 막의 세로형 모바일 역사 추리 스릴러.">
 <meta name="theme-color" content="#0A0A0C">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -33,6 +33,10 @@
 <body>
 <div id="app"></div>
 <noscript>이 기록은 자바스크립트가 켜져 있어야 펼쳐진다. 등잔을 켜듯 브라우저 설정에서 자바스크립트를 켜 주기 바란다.</noscript>
-<script type="module" src="./src/main.js"></script>
+<div id="boot" hidden>
+  <p>기록을 다 받지 못했다.<br>연결을 살피고 다시 펼친다.</p>
+  <button type="button" onclick="location.reload()">다시 펼친다</button>
+</div>
+<script type="module" src="./src/main.js" onerror="document.getElementById('boot').hidden = false"></script>
 </body>
 </html>

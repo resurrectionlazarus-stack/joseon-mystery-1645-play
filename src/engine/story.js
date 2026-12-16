@@ -6,6 +6,7 @@ import { beatsOf, plainText, renderMarkup } from './gloss.js';
 import { testCond } from './state.js';
 
 const SPEEDS = [15, 28, 64];
+const LIST_GUARD_MS = 600;   // 선택지가 떠오른 직후 손끝을 삼키는 시간
 const LINE_LAMP_OUT = '등잔이 꺼져 있다. 어둠 속에서는 글자가 읽히지 않는다.';
 const LINE_NO_CHOICE = '고를 수 있는 것이 남아 있지 않았다. 나는 그대로 걸음을 옮긴다.';
 const LINE_CLUE_OWNED = '이미 궤짝에 넣어 둔 것이다.';
@@ -24,7 +25,7 @@ export function installStory(G) {
     if (e.target && e.target.closest && e.target.closest('button')) return;
     if (!G.lamp.on && !G.patrol) { G.note(LINE_LAMP_OUT); return; }
     if (tapFn) tapFn();
-  });
+  }, { signal: G.signal });
 
   // ── 앞 박자 자취 ──
   // 박자를 넘기면 방금 읽은 박자가 지금 박자 위에 흐리게 남는다. 다시 그리지 않고 읽던 그 글(글자 · 뜻 마디 줄바꿈 ·
@@ -125,6 +126,7 @@ export function installStory(G) {
     els.textbox.classList.remove('j-compact', 'j-dimtext', 'j-centered', 'j-notrail');
     els.story.classList.remove('j-has-list', 'j-fade', 'j-solo');
     els.text.style.fontSize = '';
+    if (G.syncStage) G.syncStage();
   };
 
   const baseSize = () => {
@@ -159,17 +161,15 @@ export function installStory(G) {
       fitNow(fitMax);
     } catch (e) { /* 맞추지 못해도 글은 보인다 */ }
   };
-  try {
-    if (typeof window !== 'undefined') {
-      let rt = 0;
-      window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(refit, 120); });
-    }
-  } catch (e) { /* 무시 */ }
+  // 화면이 돌거나 무대의 높이가 바뀌면(view.js) 지금 글을 새 상자에 다시 맞춘다
+  G.refit = refit;
+  let rt = 0;
+  window.addEventListener('resize', () => { G.life.cancel(rt); rt = G.life.timeout(refit, 120); }, { signal: G.signal });
   try {
     const fonts = typeof document !== 'undefined' ? document.fonts : null;
     if (fonts) {
       if (fonts.ready && typeof fonts.ready.then === 'function') fonts.ready.then(refit, () => {});
-      if (typeof fonts.addEventListener === 'function') fonts.addEventListener('loadingdone', refit);
+      if (typeof fonts.addEventListener === 'function') fonts.addEventListener('loadingdone', refit, { signal: G.signal });
     }
   } catch (e) { /* 글꼴 API 가 없으면 시스템 글꼴 그대로 */ }
 
@@ -232,7 +232,7 @@ export function installStory(G) {
     // noTrail 노드: 앞 박자를 쌓지 않고 지금 한 박자만 어둠 속에 세운다(콜드 오픈 · 사혈 같은 긴장 구간)
     const solo = !!(G.node && G.node.noTrail);
     const finish = () => { if (onDone) onDone(); };
-    if (!beats.length) { finish(); return; }
+    if (!beats.length) { finish(); return null; }
     let i = -1;
     let tw = null;
     let ended = false;
@@ -300,6 +300,14 @@ export function installStory(G) {
     G.setTap(advance);
     G.setStepper(advance);
     showBeat(0);
+    // 두 손이 다 묶인 순찰(등잔을 누르고 버티는 동안)에서는 그림자의 걸음이 글을 넘긴다 — n 번째 박자가 아직이면 그리로 간다
+    return {
+      to: (n) => {
+        if (ended || i >= n || n >= beats.length) return;
+        if (tw && !tw.done) tw.finish();
+        showBeat(n);
+      },
+    };
   };
 
   // 마지막 박자만 조용히 다시 올린다(되돌아온 hub).
@@ -322,6 +330,8 @@ export function installStory(G) {
     els.textbox.classList.add('j-compact');
     els.caret.classList.remove('on');
     const buttons = [];
+    // 글을 넘기던 손이 방금 떠오른 단추를 읽기도 전에 누르지 않게, 처음의 손끝은 삼킨다(자동 플레이의 click() 은 손이 아니다)
+    const openAt = performance.now() + LIST_GUARD_MS;
     items.forEach((it, idx) => {
       const b = button('j-choice' + (it.cls ? ' ' + it.cls : '') + (it.risk ? ' j-risky' : ''), '');
       if (it.hint) {
@@ -353,7 +363,8 @@ export function installStory(G) {
       }
       if (it.visited) { b.classList.add('j-visited'); b.appendChild(el('span', 'j-check', '✓')); }
       b.style.animationDelay = (G.turbo ? 0 : 70 * idx) + 'ms';
-      b.addEventListener('click', () => {
+      G.scope.on(b, 'click', (e) => {
+        if (e.isTrusted && performance.now() < openAt) return;
         if (!G.lamp.on) { G.note(LINE_LAMP_OUT); return; }
         if (G.pop.close()) return;
         it.onPick();
@@ -362,6 +373,7 @@ export function installStory(G) {
       buttons.push(b);
     });
     els.list.scrollTop = 0;
+    if (G.syncStage) G.syncStage();
     // 목록이 자리를 잡은 뒤 남은 높이에 글을 맞춘다 — 넘칠 때만 줄인다(읽던 질문이 갑자기 작아지지 않게).
     fitNow(baseSize());
     // 선택지 · 뜻 한 줄도 두 줄이 되면 뜻 마디에서, 두 줄 길이를 고르게
@@ -398,6 +410,7 @@ export function installStory(G) {
   // ── 6초 결단(choice.quick). 심지가 오른쪽에서부터 타 들어가고 심장이 빨라진다. 시트 · 광고가 열린 동안은 멈춘다. ──
   G.startQuick = (seconds, scope, onExpire) => {
     const duration = Math.max(2, Number(seconds) || 6) * 1000;
+    const from = performance.now() + LIST_GUARD_MS; // 단추가 손을 받기 시작할 때부터 심지가 탄다
     let stage = 0;
     els.quick.classList.add('on');
     G.root.classList.add('j-quickon');
@@ -428,7 +441,7 @@ export function installStory(G) {
       G.setTap(null);
       G.setStepper(null);
       onExpire();
-    }, () => G.sheetOpen || G.adOpen);
+    }, () => G.sheetOpen || G.adOpen || performance.now() < from);
     return { stop() { ticker.stop(); stopVisual(); } };
   };
 

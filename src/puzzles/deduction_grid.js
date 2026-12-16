@@ -1,6 +1,8 @@
 // deduction_grid.js — 추리 퍼즐 3종: 알리바이 격자(grid) · 모순 격파(contradiction) · 배후 연결(links).
-// 계약: docs/CONTRACT.md §6.6, §7.5. import 없음(소리·햅틱·그림은 ctx로 주입된다).
+// 계약: docs/CONTRACT.md §6.6, §7.5. 들여오는 것은 순수 도우미뿐(소리·햅틱·그림은 ctx로 주입된다).
 // 위쪽 절반은 Node에서도 도는 순수 함수(검증·판정), 아래쪽은 stage/pad 안에만 DOM을 만드는 조작부다.
+
+import { isObj, isText as isStr, isNum, own, clamp, outside, charCount, hasGloss, showAny as show } from './validate.js';
 
 export const TYPE = 'deduction';
 
@@ -14,19 +16,14 @@ const ASK_MAX = 26;    // contradiction statements[].ask: 그 말을 끌어낸 �
 const CALM_MAX = 3;    // contradiction: 평정의 등잔불. 헛짚을 때마다 하나씩 꺼지고, 다 꺼지면 대치가 결렬된다
 const CALM_BPM = [0, 112, 76, 0];   // 남은 불 수 → 심장 소리(셋이면 조용하다)
 const BREAKOFF_MAX = 60;
+// contradiction words: 상대가 사람이 아닐 때(내 수첩의 변명) 바꿔 부르는 화면의 말과 글자 수 상한. 낙인(stamp)은 꼭 두 글자
+const WORD_MAX = { unit: 4, who: 12, askKey: 6, mini: 4, stamp: 2, next: 9, give: 6, admit: 6, inner: 8, regroup: 60 };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 순수 영역: 형식 검사 · 규칙 평가 · 정답 판정
 // ─────────────────────────────────────────────────────────────────────────────
 
-function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function isStr(v) { return typeof v === 'string' && v.trim().length > 0; }
-function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 function asArray(v) { return Array.isArray(v) ? v : []; }
-function own(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
-function show(v) {
-  try { const s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); }
-}
 
 // { id, <textKey> } 객체 배열을 검사하고 id 목록을 돌려준다(잘못된 자리는 null). 배열이 아니면 null.
 function readItems(list, path, textKey, errs) {
@@ -286,7 +283,7 @@ function validateGrid(cfg, errs) {
   const base = errs.length;
   const rowIds = readItems(cfg.rows, 'rows', 'label', errs);
   const colIds = readItems(cfg.cols, 'cols', 'label', errs);
-  if (rowIds && (rowIds.length < 3 || rowIds.length > 5)) errs.push('rows: 3~5개여야 한다 (현재 ' + rowIds.length + '개).');
+  if (rowIds && (outside(rowIds.length, 3, 5))) errs.push('rows: 3~5개여야 한다 (현재 ' + rowIds.length + '개).');
   if (rowIds && colIds && rowIds.length !== colIds.length) {
     errs.push('cols: rows와 같은 수여야 한다 (rows ' + rowIds.length + '개 · cols ' + colIds.length + '개).');
   }
@@ -341,17 +338,17 @@ function validateContradiction(cfg, errs) {
 
   const stIds = readItems(cfg.statements, 'statements', 'text', errs);
   if (stIds) {
-    if (stIds.length < 3 || stIds.length > 5) errs.push('statements: 3~5개여야 한다 (현재 ' + stIds.length + '개).');
+    if (outside(stIds.length, 3, 5)) errs.push('statements: 3~5개여야 한다 (현재 ' + stIds.length + '개).');
     cfg.statements.forEach((st, i) => {
       if (isObj(st) && st.speaker !== undefined && !isStr(st.speaker)) errs.push('statements[' + i + '].speaker: 쓰려면 비어 있지 않은 문자열이어야 한다.');
       if (isObj(st) && st.counter !== undefined && !isStr(st.counter)) errs.push('statements[' + i + '].counter: 쓰려면 비어 있지 않은 문자열이어야 한다(틀린 물증에 대한 상대의 반격 한 줄).');
-      if (isObj(st) && st.ask !== undefined && (!isStr(st.ask) || Array.from(st.ask).length > ASK_MAX)) errs.push('statements[' + i + '].ask: 쓰려면 ' + ASK_MAX + '자 이하의 문자열이어야 한다(그 말을 끌어낸 내 물음 한 줄).');
+      if (isObj(st) && st.ask !== undefined && (!isStr(st.ask) || charCount(st.ask) > ASK_MAX)) errs.push('statements[' + i + '].ask: 쓰려면 ' + ASK_MAX + '자 이하의 문자열이어야 한다(그 말을 끌어낸 내 물음 한 줄).');
     });
   }
   const stSet = new Set((stIds || []).filter(isStr));
 
   const evSet = readIds(cfg.evidence, 'evidence', errs);
-  if (evSet && (cfg.evidence.length < 3 || cfg.evidence.length > 6)) errs.push('evidence: 3~6개여야 한다 (현재 ' + cfg.evidence.length + '개).');
+  if (evSet && (outside(cfg.evidence.length, 3, 6))) errs.push('evidence: 3~6개여야 한다 (현재 ' + cfg.evidence.length + '개).');
 
   const want = new Set();
   const usedS = new Set();
@@ -386,13 +383,30 @@ function validateContradiction(cfg, errs) {
         if (!evSet || !evSet.has(id)) errs.push('facts.' + id + ': evidence 목록에 없는 단서다.');
         const line = cfg.facts[id];
         if (!isStr(line)) errs.push('facts.' + id + ': 비어 있지 않은 문자열이어야 한다.');
-        else if (Array.from(line).length > FACT_MAX) errs.push('facts.' + id + ': ' + FACT_MAX + '자 이하여야 한다(지금 ' + Array.from(line).length + '자).');
+        else if (charCount(line) > FACT_MAX) errs.push('facts.' + id + ': ' + FACT_MAX + '자 이하여야 한다(지금 ' + charCount(line) + '자).');
       });
     }
   }
   if (cfg.truthLine !== undefined && !isStr(cfg.truthLine)) errs.push('truthLine: 쓰려면 비어 있지 않은 문자열이어야 한다.');
   if (cfg.truthRule !== undefined && cfg.truthRule !== 'trap' && cfg.truthRule !== 'hold') errs.push('truthRule: "trap" | "hold" 중 하나여야 한다.');
-  if (cfg.breakoff !== undefined && (!isStr(cfg.breakoff) || Array.from(cfg.breakoff).length > BREAKOFF_MAX)) errs.push('breakoff: 쓰려면 ' + BREAKOFF_MAX + '자 이하의 문자열이어야 한다.');
+  if (cfg.breakoff !== undefined && (!isStr(cfg.breakoff) || charCount(cfg.breakoff) > BREAKOFF_MAX)) errs.push('breakoff: 쓰려면 ' + BREAKOFF_MAX + '자 이하의 문자열이어야 한다.');
+
+  if (cfg.words !== undefined) {
+    if (!isObj(cfg.words)) errs.push('words: { 칸: 화면에 쓸 말 } 객체여야 한다.');
+    else {
+      Object.keys(cfg.words).forEach((k) => {
+        const at = 'words.' + k + ': ';
+        const word = cfg.words[k];
+        if (!own(WORD_MAX, k)) { errs.push(at + '없는 칸이다(' + Object.keys(WORD_MAX).join(' · ') + ').'); return; }
+        if (!isStr(word)) { errs.push(at + '비어 있지 않은 문자열이어야 한다.'); return; }
+        const n = charCount(word);
+        if (k === 'stamp' ? n !== WORD_MAX.stamp : n > WORD_MAX[k]) {
+          errs.push(at + (k === 'stamp' ? '두 글자여야 한다' : WORD_MAX[k] + '자 이하여야 한다') + '(지금 ' + n + '자).');
+        }
+        if (hasGloss(word)) errs.push(at + '풀이 마크업([[ ]])을 쓸 수 없다.');
+      });
+    }
+  }
 
   const sol = cfg.solution;
   if (!isObj(sol) || !Array.isArray(sol.pairs)) {
@@ -413,11 +427,11 @@ function validateContradiction(cfg, errs) {
 function validateLinks(cfg, errs) {
   const entIds = readItems(cfg.entities, 'entities', 'label', errs);
   if (entIds) {
-    if (entIds.length < 4 || entIds.length > 7) errs.push('entities: 4~7개여야 한다 (현재 ' + entIds.length + '개).');
+    if (outside(entIds.length, 4, 7)) errs.push('entities: 4~7개여야 한다 (현재 ' + entIds.length + '개).');
     cfg.entities.forEach((e, i) => {
       if (!isObj(e)) return;
       ['x', 'y'].forEach((k) => {
-        if (!isNum(e[k]) || e[k] < 0.08 || e[k] > 0.92) errs.push('entities[' + i + '].' + k + ': 0.08~0.92 사이의 수여야 한다 (현재 ' + show(e[k]) + ').');
+        if (!isNum(e[k]) || outside(e[k], 0.08, 0.92)) errs.push('entities[' + i + '].' + k + ': 0.08~0.92 사이의 수여야 한다 (현재 ' + show(e[k]) + ').');
       });
       if (e.asset !== undefined && !isStr(e.asset)) errs.push('entities[' + i + '].asset: 쓰려면 비어 있지 않은 문자열이어야 한다.');
     });
@@ -441,7 +455,7 @@ function validateLinks(cfg, errs) {
   if (!Array.isArray(cfg.links)) {
     errs.push('links: 배열이어야 한다.');
   } else {
-    if (cfg.links.length < 3 || cfg.links.length > 6) errs.push('links: 3~6개여야 한다 (현재 ' + cfg.links.length + '개).');
+    if (outside(cfg.links.length, 3, 6)) errs.push('links: 3~6개여야 한다 (현재 ' + cfg.links.length + '개).');
     cfg.links.forEach((l, i) => {
       const at = 'links[' + i + ']';
       if (!isObj(l)) { errs.push(at + ': 객체여야 한다.'); return; }
@@ -516,21 +530,54 @@ const LINES = {
   gridOpen: '자리가 정해지지 않은 사람이 남아 있다.',
   gridClash: '한 사람이 두 곳에 설 수는 없다. 한 자리에 두 사람이 설 수도 없다.',
   needStatement: '먼저 문장을 하나 고른다.',
-  needEvidence: '꽂을 물증을 하나 집는다.',
   alreadyBroken: '이 문장은 이미 무너졌다. 무너진 것을 두 번 밀 필요는 없다.',
-  spent: '그 물증은 이미 제자리에 꽂혔다.',
-  holds: '이 문장은 무너지지 않는다. 사실이기 때문이다.',
-  breakoff: '더는 들을 말이 없소. 물러가시오.',
-  regroup: '나는 물러났다. 식은 생강차를 한 모금 넘겼다. 처음부터 다시 묻는다.',
-  pinWrong: ['그 물증은 이 문장에 닿지 않는다.', '아니다. 물증을 다시 본다.'],
-  denials: ['그것으로는 이 말이 흔들리지 않소.', '그것이 이 말과 무슨 상관이오.'],
   needTwo: '실은 두 사람 사이에 건다. 두 사람을 고른다.',
   needThreadEvidence: '실을 걸 물증을 하나 집는다.',
   alreadyTied: '그 실은 이미 걸려 있다.',
   tieWrong: ['그 물증으로는 두 사람이 이어지지 않는다.'],
 };
 
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+// 모순 격파의 화면 말 — 사람과 마주 선 대치의 기본 말. config.words 가 있는 칸만 바뀐다
+const WORDS = {
+  unit: '증언',
+  who: '',                                    // 비면 '<이름>의 말'
+  askKey: '내 물음',
+  mini: '모순',
+  stamp: '모순',
+  next: '다음 말 듣기',
+  give: '내민다',
+  admit: '인정한다',
+  inner: '나의 생각',
+  regroup: '나는 물러났다. 식은 생강차를 한 모금 넘겼다. 처음부터 다시 묻는다.',
+};
+// 설정으로 정하지 않는 나머지 말. foe = 사람과의 대치 / own = 내가 적은 글과의 대치(words 를 쓸 때)
+const TONE = {
+  foe: {
+    held: '쥔 물증',
+    given: '내민 물증',
+    needEvidence: '꽂을 물증을 하나 집는다.',
+    spent: '그 물증은 이미 제자리에 꽂혔다.',
+    holds: '이 문장은 무너지지 않는다. 사실이기 때문이다.',
+    breakoff: '더는 들을 말이 없소. 물러가시오.',
+    pinWrong: ['그 물증은 이 문장에 닿지 않는다.', '아니다. 물증을 다시 본다.'],
+    denials: ['그것으로는 이 말이 흔들리지 않소.', '그것이 이 말과 무슨 상관이오.'],
+    guide: '',                                // 첫 줄은 셸의 것을 그대로 둔다
+    rest: '남은 말은 참이다. 아래 단추로 ',
+  },
+  own: {
+    held: '고른 것',
+    given: '대어 본 것',
+    needEvidence: '먼저 본 것을 하나 고른다.',
+    spent: '그것으로는 이미 한 줄을 그었다.',
+    holds: '이 줄은 그어지지 않는다. 사실이기 때문이다.',
+    breakoff: '그만 읽는다. 더 볼 것이 없다.',
+    pinWrong: ['그것은 이 줄에 닿지 않는다.', '아니다. 본 것을 다시 본다.'],
+    denials: ['그것은 이 줄과 상관이 없다.'],
+    guide: '본 것을 고르고, 거짓인 줄에 ',
+    rest: '남은 줄은 참이다. 아래 단추로 ',
+  },
+};
+
 function px(v) { return (Math.round(v * 100) / 100) + 'px'; }
 
 function h(tag, cls, text) {
@@ -672,7 +719,7 @@ function fitText(node, box, maxPx, minPx) {
 
 // 포인터로 끄는 스크롤 면(터치·마우스·휠). 네이티브 스크롤에 기대지 않으므로 셸이 touchmove를 막아도 돈다.
 // 안의 [data-pzd-tap] 요소는 끌지 않고 뗐을 때 onTap(요소)로 전달된다.
-function makeScroller(kit, view, inner, axis, onTap) {
+function makeScroller(kit, view, inner, axis, onTap, onMove) {
   const horiz = axis === 'x';
   const st = { pos: 0, max: 0, pid: null, from: 0, cross: 0, fromPos: 0, drag: false, item: null, vel: 0, lastT: 0, lastP: 0, raf: 0, goal: null };
   view.classList.add(P + 'scroll', P + (horiz ? 'scroll-x' : 'scroll-y'));
@@ -684,6 +731,7 @@ function makeScroller(kit, view, inner, axis, onTap) {
     inner.style.transform = horiz ? 'translate3d(' + px(-p) + ',0,0)' : 'translate3d(0,' + px(-p) + ',0)';
     view.classList.toggle(P + 'can-prev', p > 1.5);
     view.classList.toggle(P + 'can-next', p < st.max - 1.5);
+    if (onMove) onMove(p);
   }
   function halt() {
     kit.cancelFrame(st.raf);
@@ -1189,7 +1237,12 @@ function mountContradiction(ctx, kit, stage, pad) {
   const facts = isObj(cfg.facts) ? cfg.facts : {};
   const truthHolds = cfg.truthRule === 'hold';   // 참 문장에 꽂아도 실수가 아니다(차가운 독백만)
   const truthLine = isStr(cfg.truthLine) ? cfg.truthLine : '';
-  const breakoffLine = isStr(cfg.breakoff) ? cfg.breakoff : LINES.breakoff;
+  const given = isObj(cfg.words) ? cfg.words : null;
+  const W = {};
+  Object.keys(WORDS).forEach((k) => { W[k] = given && isStr(given[k]) ? given[k] : WORDS[k]; });
+  const tone = given ? TONE.own : TONE.foe;
+  const guide = (text) => { try { if (typeof ctx.guide === 'function') ctx.guide(text); } catch (e) { /* 셸이 없을 때 */ } };
+  const breakoffLine = isStr(cfg.breakoff) ? cfg.breakoff : tone.breakoff;
   let calm = CALM_MAX;        // 남은 평정의 등잔불
   const pairOf = new Map(pairs.map((p) => [p.statement, p]));
   const broken = new Map();   // 문장 id → 그것을 부순 쌍
@@ -1211,7 +1264,19 @@ function mountContradiction(ctx, kit, stage, pad) {
   fillArt(ctx, bust, suspect.asset, suspectName, { label: false });
   // 얼굴 클로즈업: 3:4 인물 그림(200 정사각 안)에서 머리 · 어깨만 잘라 상자를 채운다
   const bustSvg = bust.querySelector('svg');
-  if (bustSvg) { bustSvg.setAttribute('viewBox', '52 10 96 140'); bustSvg.setAttribute('preserveAspectRatio', 'xMidYMin slice'); }
+  if (bustSvg && /\bj-art-(?:cg|bg)\b/.test(bustSvg.getAttribute('class') || '')) {
+    // 상대가 사람이 아니다(책상 위의 수첩): 9:16 그림을 통째로 세우고 아래쪽 책상을 상자 폭에 맞춘다.
+    // 상자가 길면 그만큼 위아래가 더 보인다. 그림이 끊겨 다른 그림으로 바뀌면 원래의 자리로 되돌린다.
+    bust.classList.add(P + 'is-scene');
+    const im = bustSvg.querySelector('image');
+    const frame = (box, fit) => { bustSvg.setAttribute('viewBox', box); bustSvg.setAttribute('preserveAspectRatio', 'xMidYMid ' + fit); };
+    if (im) {
+      const whole = bustSvg.getAttribute('viewBox');
+      im.setAttribute('height', '711');         // 폭 400 의 9:16
+      frame('37 270 356 240', 'meet');
+      kit.on(im, 'error', () => frame(whole, 'slice'));
+    }
+  } else if (bustSvg) { bustSvg.setAttribute('viewBox', '52 10 96 140'); bustSvg.setAttribute('preserveAspectRatio', 'xMidYMin slice'); }
   figure.append(bust, h('div', 'c-name', suspectName), h('div', 'c-role', isStr(suspect.role) ? suspect.role : ''));
   // 평정의 등잔불 셋: 헛짚을 때마다 하나씩 꺼진다
   const flames = h('div', 'c-flames');
@@ -1229,13 +1294,13 @@ function mountContradiction(ctx, kit, stage, pad) {
   const speaker = h('div', 'c-speaker');
   const speakerNo = h('span', 'c-speaker-no');
   const speakerWho = h('span', 'c-speaker-who');
-  const speakerMini = h('span', 'c-mini', '모순');
+  const speakerMini = h('span', 'c-mini', W.mini);
   speaker.append(speakerNo, speakerWho, speakerMini);
   const box = h('div', 'c-box');
   const layerQuote = h('div', 'c-layer c-layer-quote');
   const quote = h('p', 'c-quote');
   const stamp = h('div', 'c-stamp');
-  stamp.append(h('span', '', '모'), h('span', '', '순'));
+  Array.from(W.stamp).forEach((ch) => stamp.appendChild(h('span', '', ch)));
   layerQuote.append(quote, stamp);
   const layerLine = h('div', 'c-layer c-layer-line');
   const lineWho = h('div', 'c-line-who');
@@ -1244,7 +1309,7 @@ function mountContradiction(ctx, kit, stage, pad) {
   box.append(layerQuote);
   // 그 말을 끌어낸 내 물음(statements[].ask) — 말이 무엇에 대한 대답인지 보여야 물증과 맞대어 볼 수 있다
   const ask = h('p', 'c-ask');
-  const askKey = h('span', 'c-ask-key', '내 물음');
+  const askKey = h('span', 'c-ask-key', W.askKey);
   const askText = h('span', 'c-ask-text');
   ask.append(askKey, askText);
   speech.append(speaker, ask, box);
@@ -1275,11 +1340,27 @@ function mountContradiction(ctx, kit, stage, pad) {
     cardIn.appendChild(card);
     cards.set(id, { card, info });
   });
-  cardView.appendChild(cardIn);
-  const cardList = makeScroller(kit, cardView, cardIn, 'y', (item) => pickEvidence(item.getAttribute('data-id')));
+  // 접힌 아래에 카드가 남았으면 몇 장인지 적는다(낮은 화면에서는 마지막 물증이 통째로 가려진다)
+  const more = h('div', 'c-more');
+  let mids = [];       // 카드마다 가운데의 높이
+  let viewH = 0;
+  let below = -1;
+  function measureCards() {
+    viewH = cardView.clientHeight;
+    mids = Array.from(cards.values(), (c) => c.card.offsetTop + c.card.offsetHeight / 2);
+  }
+  function countBelow(pos) {
+    const n = mids.filter((y) => y > pos + viewH - 14).length;
+    if (n === below) return;
+    below = n;
+    if (n) more.textContent = '아래에 ' + n + '장 더';
+    more.classList.toggle(P + 'is-empty', !n);
+  }
+  cardView.append(cardIn, more);
+  const cardList = makeScroller(kit, cardView, cardIn, 'y', (item) => pickEvidence(item.getAttribute('data-id')), countBelow);
   const bar = h('div', 'bar c-bar');
-  const nextBtn = btn('key c-next', '다음 말 듣기');
-  const commitBtn = btn('key commit', '내민다');
+  const nextBtn = btn('key c-next', W.next);
+  const commitBtn = btn('key commit', W.give);
   kit.tap(nextBtn, () => nextStatement());
   kit.tap(commitBtn, () => commit());
   bar.append(nextBtn, commitBtn);
@@ -1305,8 +1386,8 @@ function mountContradiction(ctx, kit, stage, pad) {
     const st = statementById(sel);
     const idx = st ? statements.indexOf(st) : -1;
     const isBroken = !!st && broken.has(st.id);
-    speakerNo.textContent = st ? '증언 ' + (NUM[idx] || String(idx + 1)) : '';
-    speakerWho.textContent = st ? speakerOf(st) + '의 말' : '';
+    speakerNo.textContent = st ? W.unit + ' ' + (NUM[idx] || String(idx + 1)) : '';
+    speakerWho.textContent = st ? (W.who || speakerOf(st) + '의 말') : '';
     speaker.classList.toggle(P + 'is-broken', isBroken);
     const asked = st && isStr(st.ask) ? st.ask : '';
     askText.textContent = asked;
@@ -1314,7 +1395,7 @@ function mountContradiction(ctx, kit, stage, pad) {
     quote.textContent = st ? '“' + st.text + '”' : '';
     layerQuote.classList.toggle(P + 'is-broken', isBroken);
     layerQuote.classList.toggle(P + 'is-struck', isBroken && !(seq && seq.kind === 'strike' && seq.phase === 'hit' && seq.pair.statement === st.id && !seq.struck));
-    slotKey.textContent = '쥔 물증';
+    slotKey.textContent = tone.held;
     slotText.textContent = ev ? info(ev).name : '없음';
     slot.classList.toggle(P + 'is-empty', !ev);
     pips.paint(broken.size);
@@ -1331,7 +1412,7 @@ function mountContradiction(ctx, kit, stage, pad) {
       c.card.setAttribute('aria-pressed', id === ev ? 'true' : 'false');
     });
     const admit = admitting();
-    commitBtn.textContent = admit ? '인정한다' : '내민다';
+    commitBtn.textContent = admit || finishing ? W.admit : W.give;
     commitBtn.classList.toggle(P + 'is-admit', admit);
     commitBtn.classList.toggle(P + 'is-ready', !admit && !!sel && !!ev && !broken.has(sel));
     const open = statements.filter((s) => !broken.has(s.id)).length;
@@ -1359,10 +1440,10 @@ function mountContradiction(ctx, kit, stage, pad) {
   }
   function pickEvidence(id) {
     if (locked || !cards.has(id)) return;
-    if (spent.has(id)) { kit.say(LINES.spent); kit.sfx('knock'); return; }
+    if (spent.has(id)) { kit.say(tone.spent); kit.sfx('knock'); return; }
     if (admitting()) {
       // 거짓은 다 무너졌다. 남은 참에 무엇을 대 보아도 같다.
-      if (truthHolds) { retort('lucas', '나의 생각', truthLine || LINES.holds); return; }
+      if (truthHolds) { retort('lucas', W.inner, truthLine || tone.holds); return; }
       kit.sfx('knock');
       return;
     }
@@ -1388,7 +1469,7 @@ function mountContradiction(ctx, kit, stage, pad) {
     if (phase === 'break') {
       stage.classList.remove(P + 'is-hit');
       stage.classList.add(P + 'is-line');
-      showLine('lucas', '나의 생각', seq.pair.breakText);
+      showLine('lucas', W.inner, seq.pair.breakText);
       seq.timer = kit.later(() => enter('react'), kit.t(readTime(seq.pair.breakText)));
     } else if (phase === 'react') {
       showLine('suspect', suspectName, seq.pair.reaction);
@@ -1445,7 +1526,7 @@ function mountContradiction(ctx, kit, stage, pad) {
       if (!broken.has(next.id)) { sel = next.id; break; }
     }
     paintAll();
-    if (admitting()) { kit.sfx('seal'); if (!kit.reduced) kit.replay(commitBtn, 'glow'); }
+    if (admitting()) { kit.sfx('seal'); guide(tone.rest + W.admit); if (!kit.reduced) kit.replay(commitBtn, 'glow'); }
   }
   // 등잔불이 다 꺼졌다: 상대가 대치를 끊는다 → 물러났다가 → 이 설전을 처음부터 다시 연다.
   function collapse() {
@@ -1469,8 +1550,8 @@ function mountContradiction(ctx, kit, stage, pad) {
     seq.phase = phase;
     seq.at = Date.now();
     kit.heart(0);
-    showLine('lucas', '나의 생각', LINES.regroup);
-    seq.timer = kit.later(() => restart(), kit.t(readTime(LINES.regroup)));
+    showLine('lucas', W.inner, W.regroup);
+    seq.timer = kit.later(() => restart(), kit.t(readTime(W.regroup)));
   }
   function restart() {
     clearSeq();
@@ -1486,6 +1567,7 @@ function mountContradiction(ctx, kit, stage, pad) {
     locked = false;
     paintAll();
     kit.sfx('flame');
+    flameEls.forEach((f) => f.classList.remove(P + 'snuff'));   // 꺼지던 움직임의 끝 모습이 남으면 되살린 불이 흐리다
     if (!kit.reduced) kit.replay(flames, 'glow');
   }
   function finale() {
@@ -1508,7 +1590,7 @@ function mountContradiction(ctx, kit, stage, pad) {
     seq = { kind: 'strike', pair, phase: 'hit', timer: 0, at: Date.now(), struck: false };
     paintAll();
     // 낙인이 찍히는 동안 아래 카드에는 방금 내민 물증이 선다(앞 반박 · 빈 카드가 남지 않게)
-    showLine('lucas', '내민 물증', info(pair.evidence).name);
+    showLine('lucas', tone.given, info(pair.evidence).name);
     pad.classList.add(P + 'is-seq');
     kit.replay(stage, 'is-hit');
     kit.sfx('sting');
@@ -1536,16 +1618,16 @@ function mountContradiction(ctx, kit, stage, pad) {
   function deny(st) {
     if (!pairOf.has(st.id)) {
       // 참 문장. p17 은 차가운 독백만(실수 아님), 나머지는 상대가 받아친다(실수).
-      if (truthHolds) { retort('lucas', '나의 생각', truthLine || LINES.holds); return; }
+      if (truthHolds) { retort('lucas', W.inner, truthLine || tone.holds); return; }
       if (truthLine) miss(truthLine, suspectName, 'suspect');
-      else miss(LINES.holds, '나의 생각', 'lucas');
+      else miss(tone.holds, W.inner, 'lucas');
       return;
     }
     if (isStr(st.counter)) { miss(st.counter, suspectName, 'suspect'); return; }
-    const pool = wrongLines.length ? wrongLines : LINES.pinWrong;
+    const pool = wrongLines.length ? wrongLines : tone.pinWrong;
     kit.say(pool[wrongIdx % pool.length]);
     wrongIdx += 1;
-    const lines = denials.length ? denials : LINES.denials;
+    const lines = denials.length ? denials : tone.denials;
     miss(lines[denyIdx % lines.length], suspectName, 'suspect');
     denyIdx += 1;
   }
@@ -1555,7 +1637,7 @@ function mountContradiction(ctx, kit, stage, pad) {
     const st = statementById(sel);
     if (!st) { kit.say(LINES.needStatement); kit.sfx('knock'); return; }
     if (broken.has(sel)) { kit.say(LINES.alreadyBroken); kit.sfx('knock'); return; }
-    if (!ev) { kit.say(LINES.needEvidence); kit.sfx('knock'); return; }
+    if (!ev) { kit.say(tone.needEvidence); kit.sfx('knock'); return; }
     const pair = pairOf.get(sel);
     if (pair && pair.evidence === ev) strike(pair);
     else deny(st);
@@ -1568,6 +1650,7 @@ function mountContradiction(ctx, kit, stage, pad) {
     pad.style.fontSize = px(clamp(W / 25.5, 12.5, 16));
     pad.classList.toggle(P + 'roomy', H >= 400);
     pad.classList.toggle(P + 'tight', H < 340);
+    measureCards();
     cardList.refresh();
   }
   function layoutStage() {
@@ -1582,6 +1665,7 @@ function mountContradiction(ctx, kit, stage, pad) {
   layoutPad();
   layoutStage();
   paintAll();
+  if (tone.guide && !isStr(cfg.guide)) guide(tone.guide + W.give);
 
   return {
     debugSolve() {

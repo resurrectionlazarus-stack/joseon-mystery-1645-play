@@ -4,10 +4,11 @@
 //                                 reducedMotion, isPaused, timeScale, onCaught, onPassed });
 //   patrol.lampOff()   경계 중에 등잔이 꺼졌을 때 엔진이 부른다 → 그림자가 창호지를 지나간다
 //   patrol.poke()      (feint) 그림자가 멈춘 사이 등잔에 손을 댔다 → 'warn' 첫 번째 · 'caught' 두 번째 · 'none'
-//   patrol.leak()      (hold) 소매를 뗀 채 유예가 지났다 → 불빛이 새어 발각
+//   patrol.leak()      (hold · still) 소매를 뗀 채 유예가 지났다 → 불빛이 새어 발각
 //   patrol.destroy()   소리·타이머·DOM 정리
 // 막이 갈수록 순찰이 변한다(opts.trial): 없음 = 기본(3.5초 안에 끈다) · 'feint' = 지나가던 그림자가 창호지 한가운데서
-// 1.6초 멈춰 엿듣는다 · 'hold' = 등잔을 꾹 눌러 소매로 가린 채 버틴다(손을 떼면 처음 한 번은 1.5초, 그 뒤로는 0.7초 뒤 불빛이 샌다).
+// 1.6초 멈춰 엿듣는다 · 'hold' = 등잔을 꾹 눌러 소매로 가린 채 버틴다(손을 떼면 처음 한 번은 1.5초, 그 뒤로는 0.7초 뒤 불빛이 샌다) ·
+// 'still' = 둘을 겹친다: 가린 채 버티는데 그림자가 창호지 한가운데서 2.4초 멈춰 엿듣는다. 멈춘 동안에는 손을 떼면 0.35초 만에 샌다.
 import { el, createScope } from './ui.js';
 
 export const PATROL_WINDOW_MS = 3500;
@@ -17,7 +18,9 @@ export const PATROL_FEINT_AT = 0.42;      // 슬라이드의 이 지점에서 �
 export const PATROL_FEINT_MS = 1600;
 export const PATROL_LEAK_GRACE_MS = 700;    // hold: 손을 뗀 뒤 다시 누를 틈
 export const PATROL_LEAK_FIRST_MS = 1500;   // hold: 처음 뗀 한 번은 길게 — 앞의 두 순찰처럼 '눌러 끄고 손을 뗀' 사람이 고쳐 누를 시간
-export const PATROL_TRIALS = ['feint', 'hold'];
+export const PATROL_STILL_MS = 2400;        // still: 멈춰 엿듣는 시간
+export const PATROL_STILL_GRACE_MS = 350;   // still: 그림자가 멈춘 동안 손을 뗐을 때의 틈(처음 한 번의 긴 유예도 없다)
+export const PATROL_TRIALS = ['feint', 'hold', 'still'];
 export const PATROL_VARIANTS = ['footsteps', 'cough', 'lantern'];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -75,7 +78,8 @@ export function createPatrol(opts) {
   const reduced = !!o.reducedMotion;
   const trial = PATROL_TRIALS.indexOf(o.trial) >= 0 ? o.trial : '';
   const scope = createScope();
-  let frozen = false;     // feint: 그림자가 멈춰 엿듣는 중
+  const covering = trial === 'hold' || trial === 'still';   // 등잔을 누르고 있는 손으로 버티는 순찰
+  let frozen = false;     // feint · still: 그림자가 멈춰 엿듣는 중
   let pokes = 0;
   let leaked = false;
   const call = (obj, name, arg) => {
@@ -96,6 +100,14 @@ export function createPatrol(opts) {
   // 몸: 걸음마다 조금 솟았다 내려앉는다(창호지를 건너가는 이동은 shadow, 걸음의 흔들림은 body).
   const body = el('div', 'j-pt-body');
   const frames = Array.isArray(o.shadowFrames) && o.shadowFrames.length === 4 ? o.shadowFrames : null;
+  // 그림자 그림을 못 받으면 창호지가 빈 채로 남지 않게, 코드가 그린 그림자로 바꿔 세운다
+  const redraw = () => {
+    const art = body.querySelectorAll('.j-pt-frames, .j-pt-shadow-img');
+    if (!art.length) return;
+    art.forEach((n) => n.remove());
+    shadow.classList.remove('j-pt-shadow-art', 'j-pt-shadow-anim');
+    body.insertBefore(shadowSvg(variant), body.firstChild);
+  };
   if (frames) {
     // 걸음 동작 네 장 — 같은 자리에 겹쳐 놓고 차례로 넘긴다(opacity 만). 몸의 솟음 · 팔 · 옷자락은 그림에 들어 있다.
     // 내관은 앞의 두 장이 걸음, 뒤의 두 장이 기침이다: 창 앞에서 멎는 동안만 기침 장이 보인다.
@@ -108,6 +120,7 @@ export function createPatrol(opts) {
       img.className = 'j-pt-shadow-img j-pt-f ' + (coughing ? 'j-pt-c' + (i - 1) : 'j-pt-f' + (i + 1));
       img.alt = '';
       img.decoding = 'async';
+      img.addEventListener('error', redraw, { once: true });
       img.src = src;
       (coughing ? set : walk).appendChild(img);
     });
@@ -120,6 +133,7 @@ export function createPatrol(opts) {
     img.className = 'j-pt-shadow-img';
     img.alt = '';
     img.decoding = 'async';
+    img.addEventListener('error', redraw, { once: true });
     img.src = o.shadowSrc;
     body.appendChild(img);
   } else body.appendChild(shadowSvg(variant));
@@ -147,7 +161,11 @@ export function createPatrol(opts) {
   const fuseBar = el('div', 'j-pt-fuse-bar');
   fuseTrack.appendChild(fuseBar);
   alertBox.appendChild(alertLine);
-  if (trial === 'hold') alertBox.appendChild(el('p', 'j-pt-howto', '끄는 것이 아니다. 그림자가 다 지나갈 때까지 등잔을 누르고 있는다. 손을 떼면 들킨다.'));
+  if (covering) {
+    alertBox.appendChild(el('p', 'j-pt-howto', trial === 'still'
+      ? '등잔을 꾹 누른다. 그림자가 멈춰 서도 손을 떼지 않는다.'
+      : '끄는 것이 아니다. 그림자가 다 지나갈 때까지 등잔을 꾹 누른다. 손을 떼면 들킨다.'));
+  }
   alertBox.appendChild(fuseTrack);
   if (o.alertHost) o.alertHost.appendChild(alertBox);
   if (o.lampButton) o.lampButton.classList.add('j-lamp-urge');
@@ -217,7 +235,8 @@ export function createPatrol(opts) {
     edge.style.transform = '';
     glow.style.opacity = '';
     const slide = PATROL_SLIDE_MS * scale;
-    const hold = trial === 'feint' ? PATROL_FEINT_MS * scale : 0;   // 멈춰 선 시간만큼 지나감이 늦어진다
+    // 멈춰 선 시간만큼 지나감이 늦어진다
+    const hold = (trial === 'feint' ? PATROL_FEINT_MS : trial === 'still' ? PATROL_STILL_MS : 0) * scale;
     const at = (p) => (p < PATROL_FEINT_AT || !hold ? slide * p : slide * p + hold);
     shadow.style.animationDuration = Math.max(60, Math.round(slide)) + 'ms';
     root.style.setProperty('--pt-slide', Math.max(60, Math.round(slide)) + 'ms');
@@ -241,6 +260,15 @@ export function createPatrol(opts) {
         call(haptics, 'heavy');
         if (o.onFreeze) { try { o.onFreeze(); } catch (e) { /* 엔진 쪽 */ } }
       }, slide * PATROL_FEINT_AT);
+      if (trial === 'still') {
+        // 길게 엿듣는 동안: 심장은 더 빨라지고, 문 앞에서 마루가 한 번 더 운다 — 아직 가지 않았다
+        scope.timeout(() => {
+          if (phase !== 'hidden' || !frozen) return;
+          call(audio, 'sfx', 'creak');
+          call(audio, 'heartbeat', 148);
+          call(haptics, 'light');
+        }, slide * PATROL_FEINT_AT + hold * 0.55);
+      }
       scope.timeout(() => {
         if (phase !== 'hidden') return;
         frozen = false;
@@ -251,7 +279,11 @@ export function createPatrol(opts) {
         if (o.onThaw) { try { o.onThaw(); } catch (e) { /* 엔진 쪽 */ } }
       }, slide * PATROL_FEINT_AT + hold);
     }
-    scope.timeout(() => { if (phase === 'hidden' && !frozen) call(audio, 'heartbeat', 104); }, at(0.5));
+    scope.timeout(() => {
+      if (phase !== 'hidden') return;
+      if (!frozen) call(audio, 'heartbeat', 104);
+      if (o.onHalf) { try { o.onHalf(); } catch (e) { /* 엔진 쪽 */ } }
+    }, at(0.5));
     scope.timeout(() => { if (phase === 'hidden') call(audio, 'heartbeat', 82); }, at(0.85));
     scope.timeout(() => {
       if (phase !== 'hidden') return;
@@ -273,7 +305,7 @@ export function createPatrol(opts) {
     call(haptics, 'warning');
     return 'warn';
   };
-  // hold: 소매를 뗀 채 유예가 지났다.
+  // hold · still: 소매를 뗀 채 유예가 지났다.
   const leak = () => {
     if (phase !== 'hidden') return false;
     leaked = true;

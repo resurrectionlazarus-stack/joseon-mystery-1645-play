@@ -1,5 +1,5 @@
 // 엔진 보조 — 처음 화면과 막 고르기.
-import { el, clear, button, putSvg } from './ui.js';
+import { el, clear, button, putSvg, createScope } from './ui.js';
 
 // 공식 타이틀 《1645, 회화나무가 본 밤》 — 작은 줄은 연도, 큰 줄은 이름.
 const TITLE_SMALL = '1645';
@@ -36,9 +36,20 @@ export function installTitle(G) {
     return { seen, total };
   };
 
+  // 지금 펼친 장(처음 메뉴 · 막 고르기)의 수명 — 다른 장을 펼치거나 처음 화면을 떠나면 그 장의 귀가 모두 떨어진다
+  let page = null;
+  const turnPage = () => {
+    if (page) page.dispose();
+    const scope = createScope();
+    page = scope;
+    G.scope.add(() => scope.dispose());
+    clear(els.titlePanel);
+    return (node, fn) => scope.on(node, 'click', fn);
+  };
+
   const mainMenu = () => {
     const host = els.titlePanel;
-    clear(host);
+    const onTap = turnPage();
     host.classList.remove('j-acts');
     const head = el('div', 'j-title-head');
     head.appendChild(el('div', 'j-title-small', TITLE_SMALL));
@@ -49,7 +60,7 @@ export function installTitle(G) {
     const hasRun = G.store.hasRun() && !!G.chapterMap[S().chapter];
     const fresh = button('j-btn ' + (hasRun ? 'j-quiet' : 'j-primary'), '처음부터');
     const startFresh = () => { G.newGame(); };
-    fresh.addEventListener('click', () => {
+    onTap(fresh, () => {
       if (!hasRun) { startFresh(); return; }
       G.askConfirm({
         title: '처음부터',
@@ -64,19 +75,30 @@ export function installTitle(G) {
       cont = button('j-btn j-primary', '이어하기');
       const m = /^ch(\d)$/.exec(String(G.store.data.chapter || ''));
       if (m) { cont.classList.add('j-btn-stack'); cont.appendChild(el('span', 'j-btn-sub', m[1] + '막, 멈춘 자리에서')); }
-      cont.addEventListener('click', () => G.resume());
+      onTap(cont, () => G.resume());
       menu.appendChild(cont);
     }
     menu.appendChild(fresh);
     const acts = button('j-btn j-quiet', '막 고르기');
-    acts.addEventListener('click', actMenu);
+    onTap(acts, actMenu);
     menu.appendChild(acts);
     // 한 번 끝까지 본 뒤에만: 5막의 마지막 선택(chapter.replayNode)으로 곧장 간다
     const last = G.chapters[G.chapters.length - 1];
     const cleared = S().epilogueSeen || (last && S().finished.indexOf(last.id) >= 0);
     if (cleared && last && last.replayNode && last.nodes[last.replayNode]) {
       const again = button('j-btn j-quiet', '마지막 선택 다시 하기');
-      again.addEventListener('click', () => G.startChapter(last.id, { at: last.replayNode }));
+      const replay = () => G.startChapter(last.id, { at: last.replayNode });
+      onTap(again, () => {
+        // 새 판을 걷는 중이면 멈춘 자리가 사라진다 — 먼저 묻는다
+        if (!hasRun || G.pastLastChoice()) { replay(); return; }
+        G.askConfirm({
+          title: '마지막 선택 다시 하기',
+          text: '지금 멈춘 자리를 덮고 마지막 선택 앞으로 간다. 이어하던 밤은 막 고르기에서 막의 처음부터 다시 열 수 있다.',
+          yes: '마지막 선택 앞으로',
+          no: '그만둔다',
+          onYes: replay,
+        });
+      });
       menu.appendChild(again);
     }
     host.appendChild(menu);
@@ -89,7 +111,7 @@ export function installTitle(G) {
 
   const actMenu = () => {
     const host = els.titlePanel;
-    clear(host);
+    const onTap = turnPage();
     host.classList.add('j-acts');
     host.appendChild(el('div', 'j-acts-head', '막 고르기'));
     const listEl = el('div', 'j-acts-list');
@@ -103,7 +125,7 @@ export function installTitle(G) {
       b.appendChild(mid);
       b.appendChild(el('span', 'j-act-min', open ? '약 ' + (ch.estMinutes || 20) + '분' : ''));
       if (!open) b.setAttribute('aria-disabled', 'true');
-      b.addEventListener('click', () => {
+      onTap(b, () => {
         if (!open) return;
         const go = () => G.startChapter(ch.id);
         const inThisAct = G.store.hasRun() && S().chapter === ch.id && S().node !== ch.start;
@@ -125,7 +147,7 @@ export function installTitle(G) {
       foot.appendChild(el('span', 'j-acts-endings', '본 결말 ' + e5.seen + '/' + e5.total));
     }
     const back = button('j-btn j-quiet', '돌아간다');
-    back.addEventListener('click', mainMenu);
+    onTap(back, mainMenu);
     foot.appendChild(back);
     host.appendChild(foot);
     G.setStepper(() => back.click());

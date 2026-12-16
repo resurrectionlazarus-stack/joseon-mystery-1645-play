@@ -1,7 +1,9 @@
 // 천리경 · 프리즘 — type 'optics' (docs/CONTRACT.md §6.4, §7.5).
 // 베이징에서 온 천리경(둥근 접안 시야의 초점 · 거울 각)과 서양 프리즘(먹칠한 사초 위의 빛띠)을 황동 손잡이로 맞춘다.
 // stage(위)는 보기만 하는 화면이고, 손이 닿는 것은 전부 pad(아래)에 있다.
-// import 없음: 소리 · 진동 · 그림은 ctx로 받는다. Node에서 import만 해도 안전하다(최상위에서 DOM을 만지지 않는다).
+// 들여오는 것은 순수 도우미(validate.js)뿐: 소리 · 진동 · 그림은 ctx로 받는다. Node에서 불러와도 안전하다(최상위에서 DOM을 만지지 않는다).
+
+import { isObj, isText, isNum, own, clamp, outside, charCount, trimCount, hasSpace, hasBreak, hasGloss } from './validate.js';
 
 export const TYPE = 'optics';
 
@@ -44,15 +46,8 @@ const DEFAULT_CAPTION = {
   prism: '먹 아래의 획이 섰다.',
 };
 
-function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function isText(v) { return typeof v === 'string' && v.trim().length > 0; }
-function isNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 // 겨눌 자리 [x, y]: 시야 그림(가운데에 놓인 정사각) 안의 비율. 맞추면 이 자리가 십자선 가운데에 온다.
 function isAim(v) { return Array.isArray(v) && v.length === 2 && v.every((n) => isNum(n) && n >= 0.05 && n <= 0.95); }
-function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
-function chars(s) { return Array.from(String(s)); }
-function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-function hasBlank(s) { return /\s/.test(s); }
 function tidy(v) { return Number(v.toFixed(6)); }
 
 // 전각(한글 · 한자) 1, 반각(라틴 · 숫자 · 문장부호) 0.55, 빈칸 0.3
@@ -120,7 +115,7 @@ export function validateConfig(config) {
   if (!Array.isArray(controls)) {
     errs.push('controls: 손잡이 배열이 없다.');
   } else {
-    if (controls.length < CONTROL_MIN || controls.length > CONTROL_MAX) {
+    if (outside(controls.length, CONTROL_MIN, CONTROL_MAX)) {
       errs.push('controls: 손잡이는 ' + CONTROL_MIN + '~' + CONTROL_MAX + '개여야 한다(지금 ' + controls.length + '개).');
     }
     const seen = new Set();
@@ -131,17 +126,17 @@ export function validateConfig(config) {
 
       let idOk = false;
       if (!isText(c.id)) errs.push(at + '.id: 비어 있지 않은 문자열이어야 한다.');
-      else if (hasBlank(c.id)) errs.push(at + ".id: 빈칸을 넣을 수 없다('" + c.id + "').");
+      else if (hasSpace(c.id)) errs.push(at + ".id: 빈칸을 넣을 수 없다('" + c.id + "').");
       else if (seen.has(c.id)) errs.push(at + ".id: '" + c.id + "'가 다른 손잡이와 겹친다.");
       else { seen.add(c.id); idOk = true; }
 
       if (!isText(c.label)) errs.push(at + '.label: 손잡이 이름(문자열)이 없다.');
-      else if (chars(c.label.trim()).length > CONTROL_LABEL_MAX) {
-        errs.push(at + '.label: ' + CONTROL_LABEL_MAX + '자 이하여야 한다(지금 ' + chars(c.label.trim()).length + '자).');
-      } else if (/\[\[/.test(c.label)) errs.push(at + '.label: 풀이 마크업([[ ]])을 쓸 수 없다.');
+      else if (trimCount(c.label) > CONTROL_LABEL_MAX) {
+        errs.push(at + '.label: ' + CONTROL_LABEL_MAX + '자 이하여야 한다(지금 ' + trimCount(c.label) + '자).');
+      } else if (hasGloss(c.label)) errs.push(at + '.label: 풀이 마크업([[ ]])을 쓸 수 없다.');
 
       if (typeof c.unit !== 'string') errs.push(at + ".unit: 단위(문자열)가 없다(단위가 없으면 '').");
-      else if (chars(c.unit.trim()).length > UNIT_MAX) errs.push(at + '.unit: ' + UNIT_MAX + "자 이하여야 한다('" + c.unit + "').");
+      else if (trimCount(c.unit) > UNIT_MAX) errs.push(at + '.unit: ' + UNIT_MAX + "자 이하여야 한다('" + c.unit + "').");
 
       let rangeOk = false;
       if (!isNum(c.min) || !isNum(c.max)) errs.push(at + ': min과 max는 유한한 수여야 한다.');
@@ -154,14 +149,14 @@ export function validateConfig(config) {
         const n = (c.max - c.min) / c.step;
         if (!onStep(c.max, c.min, c.step)) {
           errs.push(at + '.step: max − min이 step의 배수여야 한다(' + numText(c.max - c.min) + ' ÷ ' + numText(c.step) + ').');
-        } else if (n < STEPS_MIN - EPS || n > STEPS_MAX + EPS) {
+        } else if (outside(n, STEPS_MIN, STEPS_MAX, EPS)) {
           errs.push(at + '.step: 눈금 수는 ' + STEPS_MIN + '~' + STEPS_MAX + '걸음이어야 한다(지금 ' + Math.round(n) + '걸음).');
         } else stepOk = true;
       }
 
       let startOk = false;
       if (!isNum(c.start)) errs.push(at + '.start: 시작 값(수)이 없다.');
-      else if (rangeOk && (c.start < c.min - EPS || c.start > c.max + EPS)) {
+      else if (rangeOk && outside(c.start, c.min, c.max, EPS)) {
         errs.push(at + '.start: ' + numText(c.min) + '~' + numText(c.max) + ' 범위여야 한다(지금 ' + numText(c.start) + ').');
       } else if (rangeOk && stepOk && !onStep(c.start, c.min, c.step)) {
         errs.push(at + '.start: 눈금(step ' + numText(c.step) + ') 위의 값이어야 한다(지금 ' + numText(c.start) + ').');
@@ -191,7 +186,7 @@ export function validateConfig(config) {
   if (!Array.isArray(stages)) {
     errs.push('stages: 단계 배열이 없다.');
   } else {
-    if (stages.length < STAGE_MIN || stages.length > STAGE_MAX) {
+    if (outside(stages.length, STAGE_MIN, STAGE_MAX)) {
       errs.push('stages: 단계는 ' + STAGE_MIN + '~' + STAGE_MAX + '개여야 한다(지금 ' + stages.length + '개).');
     }
     const seen = new Set();
@@ -201,14 +196,14 @@ export function validateConfig(config) {
 
       let idOk = false;
       if (!isText(st.id)) errs.push(at + '.id: 비어 있지 않은 문자열이어야 한다.');
-      else if (hasBlank(st.id)) errs.push(at + ".id: 빈칸을 넣을 수 없다('" + st.id + "').");
+      else if (hasSpace(st.id)) errs.push(at + ".id: 빈칸을 넣을 수 없다('" + st.id + "').");
       else if (seen.has(st.id)) errs.push(at + ".id: '" + st.id + "'가 다른 단계와 겹친다.");
       else { seen.add(st.id); idOk = true; stageIds.push(st.id); }
 
       if (!isText(st.label)) errs.push(at + '.label: 단계 이름(문자열)이 없다.');
-      else if (chars(st.label.trim()).length > STAGE_LABEL_MAX) {
-        errs.push(at + '.label: ' + STAGE_LABEL_MAX + '자 이하여야 한다(지금 ' + chars(st.label.trim()).length + '자).');
-      } else if (/\[\[/.test(st.label)) errs.push(at + '.label: 풀이 마크업([[ ]])을 쓸 수 없다.');
+      else if (trimCount(st.label) > STAGE_LABEL_MAX) {
+        errs.push(at + '.label: ' + STAGE_LABEL_MAX + '자 이하여야 한다(지금 ' + trimCount(st.label) + '자).');
+      } else if (hasGloss(st.label)) errs.push(at + '.label: 풀이 마크업([[ ]])을 쓸 수 없다.');
 
       // tolerance
       let whole = true;
@@ -251,7 +246,7 @@ export function validateConfig(config) {
             whole = false;
           }
           const t = isObj(tol) && isNum(tol[id]) && tol[id] > 0 ? tol[id] : 0;
-          if (tgt[id] < c.min + t - EPS || tgt[id] > c.max - t + EPS) {
+          if (outside(tgt[id], c.min + t, c.max - t, EPS)) {
             errs.push(at + '.target.' + id + ': min+tolerance ~ max−tolerance(' + numText(c.min + t) + '~' + numText(c.max - t) +
               ') 안이어야 한다(지금 ' + numText(tgt[id]) + ').');
             whole = false;
@@ -276,14 +271,14 @@ export function validateConfig(config) {
           if (rv.aim !== undefined) errs.push(at + ".reveal.aim: kind 'scene'에서만 쓴다.");
           if (!Array.isArray(rv.lines)) errs.push(at + '.reveal.lines: 글 배열이 없다.');
           else {
-            if (rv.lines.length < 1 || rv.lines.length > REVEAL_LINES_MAX) {
+            if (outside(rv.lines.length, 1, REVEAL_LINES_MAX)) {
               errs.push(at + '.reveal.lines: 1~' + REVEAL_LINES_MAX + '줄이어야 한다(지금 ' + rv.lines.length + '줄).');
             }
             rv.lines.forEach((ln, j) => {
               const lat = at + '.reveal.lines[' + j + ']';
               if (!isText(ln)) { errs.push(lat + ': 비어 있지 않은 문자열이어야 한다.'); return; }
-              if (/[\n\r\t]/.test(ln)) errs.push(lat + ': 줄바꿈이나 탭을 넣을 수 없다.');
-              if (/\[\[/.test(ln)) errs.push(lat + ': 풀이 마크업([[ ]])을 쓸 수 없다.');
+              if (hasBreak(ln)) errs.push(lat + ': 줄바꿈이나 탭을 넣을 수 없다.');
+              if (hasGloss(ln)) errs.push(lat + ': 풀이 마크업([[ ]])을 쓸 수 없다.');
               if (textUnits(ln.trim()) > REVEAL_LINE_UNITS + EPS) {
                 errs.push(lat + ': 너무 길다(전각 ' + REVEAL_LINE_UNITS + '자 폭 이하, 지금 ' + numText(Math.round(textUnits(ln.trim()) * 10) / 10) + ').');
               }
@@ -294,8 +289,8 @@ export function validateConfig(config) {
         }
         if (rv.caption !== undefined) {
           if (!isText(rv.caption)) errs.push(at + '.reveal.caption: 비어 있지 않은 문자열이어야 한다(쓰지 않으려면 필드를 뺀다).');
-          else if (chars(rv.caption).length > CAPTION_MAX) errs.push(at + '.reveal.caption: ' + CAPTION_MAX + '자 이하여야 한다.');
-          else if (/\[\[/.test(rv.caption)) errs.push(at + '.reveal.caption: 풀이 마크업([[ ]])을 쓸 수 없다.');
+          else if (charCount(rv.caption) > CAPTION_MAX) errs.push(at + '.reveal.caption: ' + CAPTION_MAX + '자 이하여야 한다.');
+          else if (hasGloss(rv.caption)) errs.push(at + '.reveal.caption: 풀이 마크업([[ ]])을 쓸 수 없다.');
         }
       }
 
@@ -331,27 +326,27 @@ export function validateConfig(config) {
   if (!Array.isArray(ref)) {
     errs.push('reference: 참고 카드 배열이 없다.');
   } else {
-    if (ref.length < CARD_MIN || ref.length > CARD_MAX) {
+    if (outside(ref.length, CARD_MIN, CARD_MAX)) {
       errs.push('reference: 카드는 ' + CARD_MIN + '~' + CARD_MAX + '장이어야 한다(지금 ' + ref.length + '장).');
     }
     ref.forEach((card, i) => {
       const at = 'reference[' + i + ']';
       if (!isObj(card)) { errs.push(at + ': 카드가 객체가 아니다.'); return; }
       if (!isText(card.title)) errs.push(at + '.title: 카드 제목(문자열)이 없다.');
-      else if (chars(card.title.trim()).length > CARD_TITLE_MAX) {
-        errs.push(at + '.title: ' + CARD_TITLE_MAX + '자 이하여야 한다(지금 ' + chars(card.title.trim()).length + '자).');
-      } else if (/\[\[/.test(card.title)) errs.push(at + '.title: 풀이 마크업([[ ]])을 쓸 수 없다.');
+      else if (trimCount(card.title) > CARD_TITLE_MAX) {
+        errs.push(at + '.title: ' + CARD_TITLE_MAX + '자 이하여야 한다(지금 ' + trimCount(card.title) + '자).');
+      } else if (hasGloss(card.title)) errs.push(at + '.title: 풀이 마크업([[ ]])을 쓸 수 없다.');
       if (!Array.isArray(card.lines)) { errs.push(at + '.lines: 줄 배열이 없다.'); return; }
-      if (card.lines.length < 1 || card.lines.length > CARD_LINES_MAX) {
+      if (outside(card.lines.length, 1, CARD_LINES_MAX)) {
         errs.push(at + '.lines: 1~' + CARD_LINES_MAX + '줄이어야 한다(지금 ' + card.lines.length + '줄).');
       }
       let rows = 0;
       card.lines.forEach((ln, j) => {
         const lat = at + '.lines[' + j + ']';
         if (!isText(ln)) { errs.push(lat + ': 비어 있지 않은 문자열이어야 한다.'); return; }
-        if (/[\n\r\t]/.test(ln)) errs.push(lat + ': 줄바꿈이나 탭을 넣을 수 없다(줄을 나눈다).');
-        if (/\[\[/.test(ln)) errs.push(lat + ': 풀이 마크업([[ ]])을 쓸 수 없다.');
-        if (chars(ln.trim()).length > CARD_LINE_MAX) errs.push(lat + ': ' + CARD_LINE_MAX + '자 이하여야 한다(지금 ' + chars(ln.trim()).length + '자).');
+        if (hasBreak(ln)) errs.push(lat + ': 줄바꿈이나 탭을 넣을 수 없다(줄을 나눈다).');
+        if (hasGloss(ln)) errs.push(lat + ': 풀이 마크업([[ ]])을 쓸 수 없다.');
+        if (trimCount(ln) > CARD_LINE_MAX) errs.push(lat + ': ' + CARD_LINE_MAX + '자 이하여야 한다(지금 ' + trimCount(ln) + '자).');
         rows += Math.max(1, Math.ceil(textUnits(ln.trim()) / CARD_ROW_UNITS - EPS));
       });
       if (rows > CARD_ROWS_MAX) {
@@ -378,7 +373,7 @@ export function validateConfig(config) {
       ctlIds.forEach((id) => {
         const c = ctl[id];
         if (!own(a, id) || !isNum(a[id])) { errs.push(at + '.' + id + ': 값(수)이 없다.'); return; }
-        if (a[id] < c.min - EPS || a[id] > c.max + EPS) {
+        if (outside(a[id], c.min, c.max, EPS)) {
           errs.push(at + '.' + id + ': ' + numText(c.min) + '~' + numText(c.max) + ' 범위여야 한다(지금 ' + numText(a[id]) + ').');
         } else if (!onStep(a[id], c.min, c.step)) {
           errs.push(at + '.' + id + ': 눈금(step ' + numText(c.step) + ') 위의 값이어야 한다(지금 ' + numText(a[id]) + ').');
@@ -422,6 +417,7 @@ const RED_PART = 0.44;       // 빛띠에서 붉은 끝이 차지하는 비율
 const TAU_FAST = 55;         // 손잡이를 따라가는 상의 시정수(ms)
 const TAU_GLIDE = 230;       // 다음 줄로 빛띠가 옮겨 갈 때
 const NUDGE_MS = 10000;
+const NEAR_TOP = 0.84;       // ctx.near 의 상한: 셸의 마지막 문턱(0.85) 바로 아래
 const SHOWN_EPS = { f: 4e-4, s: 4e-4, r: 4e-4, y: 0.05, hh: 0.05, tr: 0.02 };
 
 function f1(v) { return String(Math.round(v * 10) / 10); }
@@ -534,6 +530,8 @@ export function mount(ctx) {
   let nudgeTimer = 0;
   let ghostTimer = 0;
   let blurShown = -1;
+  let nearLive = false;      // 이 단계에서 손잡이를 만졌다(가까움을 셸에 알린다)
+  let nearShown = 0;
   // 겨눌 자리: 그림을 옮겨 그 자리를 십자선 가운데에 두고, 시야 원이 그림 밖으로 나가지 않을 만큼만 당겨 본다
   let aimMove = '';
   let aimZoom = '';
@@ -577,6 +575,7 @@ export function mount(ctx) {
   const sfx = (name) => { try { if (ctx.audio && typeof ctx.audio.sfx === 'function') ctx.audio.sfx(name); } catch (e) { /* 소리는 없어도 된다 */ } };
   const hap = (kind) => { try { if (ctx.haptics && typeof ctx.haptics[kind] === 'function') ctx.haptics[kind](); } catch (e) { /* 진동은 없어도 된다 */ } };
   const say = (text) => { if (text && typeof ctx.say === 'function') ctx.say(text); };
+  const guide = (text) => { try { if (typeof ctx.guide === 'function') ctx.guide(text); } catch (e) { /* 셸의 몫 */ } };
 
   /* ── DOM 도우미 ── */
   function h(tag, cls, text) {
@@ -952,10 +951,32 @@ export function mount(ctx) {
     paintControl(c);
     if (cue) tickCue();
     tau = TAU_FAST;
+    nearLive = true;
     computeWant();
     evaluate();
     kick();
     return true;
+  }
+  // 손잡이들이 맞는 자리에 얼마나 가까운가(0~1, 손잡이마다 고르게 친다). 다 맞은 순간의 소리는 이 모듈의 '물림'이 내므로
+  // 여기서는 셸의 마지막 문턱 아래까지만 올린다(한 번에 소리가 둘 나지 않게).
+  function closeness() {
+    if (phase !== 'tune') return 0;
+    const st = stages[si];
+    let sum = 0;
+    controls.forEach((c) => {
+      const off = Math.max(0, Math.abs(valueOf(c) - st.target[c.id]) - st.tolerance[c.id]);
+      sum += clamp(1 - off / (0.35 * (c.max - c.min)), 0, 1);
+    });
+    return NEAR_TOP * sum / Math.max(1, controls.length);
+  }
+  // 눈금의 똑딱과 겹치지 않게 조금 늦게 따라간다. 물리는 동안에는 멈춰 있다
+  function followNear(dt) {
+    const goal = closeness();
+    if (!nearLive || (lockTimer && goal > nearShown)) return false;
+    const d = goal - nearShown;
+    if (Math.abs(d) < 0.01) { nearShown = goal; if (!goal) nearLive = false; } else nearShown += d * (1 - Math.exp(-dt / 130));
+    try { if (typeof ctx.near === 'function') ctx.near(nearShown); } catch (e) { /* 셸의 몫 */ }
+    return nearShown !== goal;
   }
   function touched() {
     if (nudged || nudgeTimer || phase !== 'tune') return;
@@ -1274,6 +1295,7 @@ export function mount(ctx) {
       drawLock(Math.max(p, 0.02));
       if (p < 1) moving = true;
     }
+    if (followNear(dt)) moving = true;
     if (moving) kick(); else lastFrame = 0;
   }
   function kick() {
@@ -1362,6 +1384,7 @@ export function mount(ctx) {
         computeWant();
       }
       paintProgress();
+      guide(mode === 'prism' ? '다음 먹이다. 빛의 붉은 끝을 다시 댄다' : '다음 자리가 흐리다. 손잡이를 다시 맞춘다');
       evaluate();
       kick();
     };

@@ -35,6 +35,27 @@ export function lineIcon(paths, cls) {
   return svg;
 }
 
+// 받지 못한 그림을 다른 그림으로 바꾸는 손(engine.js 가 건다). 게임이 닫히면 비운다.
+let mendArt = null;
+export function onArtError(fn) { mendArt = typeof fn === 'function' ? fn : null; }
+
+// <svg> 안 <image> 의 두 갈래: 다 받으면 다시 그리게 하고, 받지 못하면 다른 그림으로 바꾼다.
+export function watchImages(svg) {
+  svg.querySelectorAll('image').forEach((im) => {
+    // 아이폰 사파리: 이미 화면에 뜬 <svg> 안의 <image> 를 그제야 다 받으면 다시 그리지 않고 빈 채로 둘 때가 있다.
+    // 다 받는 순간 한 번 층을 새로 세워 다시 그리게 한다(transform 만 — 다음 프레임에 되돌린다).
+    // 둘 가운데 하나가 오면 나머지 귀도 함께 뗀다.
+    const heard = new AbortController();
+    const opts = { once: true, signal: heard.signal };
+    im.addEventListener('load', () => {
+      heard.abort();
+      svg.style.transform = 'translateZ(0)';
+      requestAnimationFrame(() => { svg.style.transform = ''; });
+    }, opts);
+    im.addEventListener('error', () => { heard.abort(); if (mendArt) mendArt(im); }, opts);
+  });
+}
+
 // 아트 모듈이 만든 SVG 마크업(코드가 만든 문자열)을 host 에 넣고 맞춤 방식을 정한다.
 export function putSvg(host, markup, fit) {
   if (!host) return;
@@ -46,14 +67,7 @@ export function putSvg(host, markup, fit) {
     svg.setAttribute('height', '100%');
     svg.setAttribute('focusable', 'false');
     svg.setAttribute('aria-hidden', 'true');
-    // 아이폰 사파리: 이미 화면에 뜬 <svg> 안의 <image> 를 그제야 다 받으면 다시 그리지 않고 빈 채로 둘 때가 있다.
-    // 다 받는 순간 한 번 층을 새로 세워 다시 그리게 한다(transform 만 — 다음 프레임에 되돌린다).
-    svg.querySelectorAll('image').forEach((im) => {
-      im.addEventListener('load', () => {
-        svg.style.transform = 'translateZ(0)';
-        requestAnimationFrame(() => { svg.style.transform = ''; });
-      }, { once: true });
-    });
+    watchImages(svg);
   }
 }
 
@@ -91,7 +105,9 @@ export function prefersReducedMotion() {
 }
 
 // 노드 하나, 시트 하나의 수명. dispose() 하면 타이머·rAF·리스너가 모두 사라진다.
+// scope.signal — addEventListener 에 그대로 넘기면 이 범위가 끝날 때 함께 떨어진다.
 export function createScope() {
+  const life = new AbortController();
   const timeouts = new Set();
   const intervals = new Set();
   const rafs = new Set();
@@ -99,6 +115,7 @@ export function createScope() {
   let dead = false;
   const scope = {
     get dead() { return dead; },
+    signal: life.signal,
     timeout(fn, ms) {
       if (dead) return 0;
       const id = setTimeout(() => { timeouts.delete(id); if (!dead) fn(); }, Math.max(0, ms || 0));
@@ -120,8 +137,7 @@ export function createScope() {
     },
     on(target, type, fn, opts) {
       if (dead || !target) return;
-      target.addEventListener(type, fn, opts);
-      cleanups.push(() => target.removeEventListener(type, fn, opts));
+      target.addEventListener(type, fn, { ...(typeof opts === 'object' && opts ? opts : { capture: !!opts }), signal: life.signal });
     },
     add(fn) { if (dead) { try { fn(); } catch (e) { /* 이미 끝난 범위 */ } } else cleanups.push(fn); },
     // 멈춤을 아는 시계. isPaused() 가 참이거나 화면이 가려진 동안은 흐르지 않는다.
@@ -147,6 +163,7 @@ export function createScope() {
     dispose() {
       if (dead) return;
       dead = true;
+      life.abort();
       timeouts.forEach((id) => clearTimeout(id));
       intervals.forEach((id) => clearInterval(id));
       rafs.forEach((id) => cancelAnimationFrame(id));

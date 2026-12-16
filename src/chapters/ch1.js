@@ -4,7 +4,7 @@ export const chapter = {
   act: 1,
   title: '검은 피',
   subtitle: '1645년 4월 23일 밤 · 창경궁 동궁 침전',
-  estMinutes: 6,
+  estMinutes: 9,
   start: 'c1_000',
   caught: [
     { t: '문이 열렸다. 등잔 불이 한쪽으로 누웠다.', sfx: 'creak', bpm: 144 },
@@ -158,7 +158,7 @@ export const chapter = {
       checkpoint: true,
       noTrail: true,
       text: [
-        { t: '4월 25일 해시 정. 내 시계로 밤 열 시.', sfx: 'tick', bpm: 72 },
+        { t: '4월 25일 해시 정에서 한 각. 내 시계로 밤 열 시 십오 분.', sfx: 'tick', bpm: 72 },
         '빗발이 창호지를 때렸다. 머리맡의 생강차에서 김이 올랐다. 그의 숨이 얕았다.',
         { t: '갈색 병의 밀랍을 엄지로 뜯었다. 쓴 술 냄새가 올라왔다.', show: 'obj_vial_b', bpm: 84 },
       ],
@@ -190,7 +190,7 @@ export const chapter = {
       ambient: 'clock',
       noTrail: true,
       text: [
-        { t: '4월 26일 자시 정초. 두 시간 뒤.', sfx: 'tick', bpm: 72 },
+        { t: '4월 26일 자시 정초. 두 시간이 채 안 되어.', sfx: 'tick', bpm: 72 },
         {
           t: '흰 요 위로 검은 것이 번졌다. 코와 귀와 입에서.',
           scene: 'cg_act3_black_blood',

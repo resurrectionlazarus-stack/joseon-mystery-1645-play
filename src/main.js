@@ -1,7 +1,7 @@
 // 부트 — 정적 호스팅 진입점. 챕터 데이터와 서비스를 엔진에 꽂는다.
 import { CHAPTERS } from './chapters/index.js';
 import { GLOSSARY } from './data/glossary.js';
-import { PUZZLES } from './puzzles/registry.js';
+import { loadPuzzle, loadedPuzzle } from './puzzles/registry.js';
 import { AudioSynth } from './engine/audio_synth.js';
 import { Haptics } from './engine/haptics_bridge.js';
 import { AdBridge } from './engine/ad_bridge.js';
@@ -16,7 +16,8 @@ function boot() {
     root,
     chapters: CHAPTERS,
     glossary: GLOSSARY,
-    puzzles: PUZZLES,
+    loadPuzzle,
+    loadedPuzzle,
     audio: AudioSynth,
     haptics: Haptics,
     ads: AdBridge,

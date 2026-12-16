@@ -1,4 +1,4 @@
-/* 엔진 UI — 9:16 세로 프레임, 상단 40% 무대 / 하단 60% 패널. 색은 tokens.css 의 변수만 쓴다. */
+/* 엔진 UI — 9:16 세로 프레임, 위는 무대 / 아래는 글 패널. 둘의 비율은 장면마다 다르다(아래 '무대 비율'). 색은 tokens.css 의 변수만 쓴다. */
 
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%;
@@ -33,17 +33,44 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 #app button:focus { outline: none; }
 #app button:focus-visible { outline: 1px solid var(--brass); outline-offset: 2px; }
 
-/* ── 무대(상단 40%) ───────────────────────────────────────────────────────── */
-.j-stage { position: relative; flex: 0 0 40%; min-height: 0; overflow: hidden; background: var(--ink-2); }
+/* ── 무대 비율 ────────────────────────────────────────────────────────────────
+   무대가 화면 높이에서 차지하는 몫. data-stage-mode 는 view.js 의 G.syncStage() 만 바꾸고, 숫자는 여기 한 곳에만 적는다
+   (tools/art_order.mjs 가 이 줄들을 그대로 읽어 발주서의 크롭 수치를 만든다).
+   --bust-h 말하는 인물 · --bust-h2 물건 카드와 함께일 때의 인물 · --card-h2 그때의 카드 · --por-h 홀로 선 인물 — 모두 무대 높이의 몫.
+   --bust-x · --bust-x2 그 인물 상자의 왼쪽 자리(무대 폭의 몫) — 누끼의 왼쪽에 빈 폭이 있어 음수여도 몸은 잘리지 않는다.
+   CG 무대에서는 그림이 주인이다 — 인물은 왼쪽 아래, 카드(--card-h2)는 오른쪽 아래 구석으로 물러나고, 얼굴 · 손이 있는 CG 의 위쪽은 비워 둔다. */
+#app {
+  --stage-normal: 45%;   /* 평소 · 선택지 · 사료 카드 · 엔딩 카드 */
+  --stage-cg: 56%;       /* CG 장면(cg_*) */
+  --stage-patrol: 56%;   /* 야경 순찰 */
+  --stage-inspect: 40%;  /* 퍼즐 · 뒤지기 목록 · 처음 화면 */
+  --stage-h: var(--stage-normal); --bust-h: 74%; --bust-h2: 58%; --card-h2: 70%; --por-h: 94%; --bust-x: 2%; --bust-x2: -5%;
+}
+#app[data-stage-mode="cg"] { --stage-h: var(--stage-cg); --bust-h: 56%; --bust-h2: 46%; --card-h2: 48%; --por-h: 57%; --bust-x: -6%; }
+#app[data-stage-mode="patrol"] { --stage-h: var(--stage-patrol); }
+#app[data-stage-mode="inspect"] { --stage-h: var(--stage-inspect); }
+
+/* ── 무대(위) ─────────────────────────────────────────────────────────────── */
+.j-stage { position: relative; flex: 0 0 var(--stage-h); min-height: 0; overflow: hidden; background: var(--ink-2); }
 .j-stage-inner { position: absolute; top: 0; left: 0; right: 0; bottom: 0; transition: opacity 0.5s var(--ease); }
-.j-stage-inner::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 26%; pointer-events: none;
+/* 글 패널로 이어지는 먹 그림자 — 무대 맨 아래에만 얕게. 그 위에 뜨는 한 줄(.j-say) · 초(.j-quick-sec)는 제 바탕을 따로 갖는다 */
+.j-floor {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 14%; pointer-events: none;
   background: linear-gradient(to bottom, rgba(10, 10, 12, 0), var(--ink)); opacity: 0.9;
 }
 .j-bg { position: absolute; top: 0; left: 0; right: 0; bottom: 0; opacity: 0; transition: opacity 0.7s var(--ease); }
 .j-bg.on { opacity: 1; }
 .j-bg.j-snap { transition: none; }
 .j-bg svg, .j-show-card svg, .j-bust svg, .j-chest-thumb svg, .j-zoom-art svg, .j-title-clock svg, .j-pzs-clue-art svg { display: block; width: 100%; height: 100%; }
+/* 납품된 배경 · CG(9:16): 무대 폭에 맞춰 통째로 걸고 --art-focus 자리만 보인다 — 무대가 높아지면 좌우를 자르는 대신 그림의 위아래가 더 보인다.
+   --art-focus: 그림에서 무대에 걸리는 자리(0 = 위끝, 1 = 아래끝, 0.5 = 한가운데). CG 는 얼굴 · 손이 위쪽에 있고 아래 5분의 1이 바닥 그림자라 위로 당긴다.
+   margin 의 %는 폭 기준이라 177.78% = 그림 높이다(transform 은 숨 쉬는 배경 · 사파리 다시 그리기가 쓴다). */
+.j-bg { --art-focus: 0.5; }
+.j-bg.j-cgart { --art-focus: 0.34; }
+.j-bg.j-fullart svg {
+  position: absolute; left: 0; width: 100%; height: auto; aspect-ratio: 9 / 16;
+  top: calc(var(--art-focus) * 100%); margin-top: calc(var(--art-focus) * -177.78%);
+}
 .j-shade { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--ink); opacity: 0; transition: opacity 0.5s var(--ease); pointer-events: none; }
 
 .j-show {
@@ -54,15 +81,26 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 }
 .j-show.on { opacity: 1; transform: translateY(0) scale(1); }
 .j-show-card {
-  height: 100%; aspect-ratio: 1 / 1; max-width: 88%; overflow: hidden; border-radius: 3px;
+  height: 100%; height: min(100%, 80vw, calc(100dvh * 9 / 16 * 0.8)); /* 늘 정사각 — 무대가 높아져도 폭의 80%까지만 */
+  aspect-ratio: 1 / 1; max-width: 80%; overflow: hidden; border-radius: 3px;
   border: 1px solid var(--brass-dim); background: var(--ink-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
 }
 .j-show-por { align-items: flex-end; bottom: 0; }
-.j-show-por .j-show-card { border: 0; background: none; box-shadow: none; height: 94%; }
+#app .j-show-por .j-show-card { border: 0; background: none; box-shadow: none; height: var(--por-h); max-width: none; }
 .j-show.on.j-yield { opacity: 0; transform: translateY(6px) scale(0.98); }
+/* CG 위: 카드는 오른쪽 아래 구석(말하는 인물이 서도 그 자리), 홀로 선 인물은 말하는 인물과 같은 왼쪽 자리.
+   다른 사람이 말하러 서면 홀로 선 인물이 오른쪽으로 비켜선다(transform 만). 망원경 안의 여인은 렌즈 한가운데에 둔다. */
+#app[data-stage-mode="cg"] .j-show:not(.j-show-por) { justify-content: flex-end; padding-right: 3%; }
+#app[data-stage-mode="cg"] .j-show.on:not(.j-show-por) { transform: none; }
+#app[data-stage-mode="cg"] .j-stage-inner .j-show:not(.j-show-por) .j-show-card,
+#app[data-stage-mode="cg"] .j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) .j-show-card { height: var(--card-h2); align-self: flex-end; margin-top: 0; }
+#app[data-stage-mode="cg"] .j-show-por { --frame-w: min(100vw, calc(100dvh * 9 / 16)); justify-content: flex-start; }
+#app[data-stage-mode="cg"] .j-show-por .j-show-card { transform: translateX(calc(var(--frame-w) * -0.06)); transition: transform 0.4s var(--ease); }
+#app[data-stage-mode="cg"] .j-stage-inner:has(.j-bust.on) .j-show-por:not(.j-yield) .j-show-card { transform: translateX(calc(var(--frame-w) * 1.06 - 100%)); }
+#app[data-stage-mode="cg"] .j-stage-inner:has(.j-bg.on [data-art="cg_act2_telescope_tryst"]) .j-show-por .j-show-card { transform: translateX(calc(var(--frame-w) * 0.5 - 50%)); }
 
 .j-bust {
-  position: absolute; left: 2%; bottom: 0; height: 74%; aspect-ratio: 1 / 1; z-index: 3; pointer-events: none;
+  position: absolute; left: var(--bust-x); bottom: 0; height: var(--bust-h); aspect-ratio: 1 / 1; z-index: 3; pointer-events: none;
   opacity: 0; transform: translateY(12px); transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
 }
 .j-bust.on { opacity: 1; transform: translateY(0); }
@@ -134,11 +172,18 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-pz-dread.j-calm { animation-name: j-pz-dread-calm; transform: translateX(60%); }
 @keyframes j-pz-dread-calm { 0%, 100% { opacity: 0; } 40% { opacity: 0.8; } }
 
-/* ── 패널(하단 60%) ───────────────────────────────────────────────────────── */
+/* ── 패널(아래 — 무대가 쓰고 남은 높이) ───────────────────────────────────── */
 .j-panel {
-  position: relative; flex: 1 1 60%; min-height: 0; display: flex; flex-direction: column;
+  position: relative; flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column;
   background: var(--ink); border-top: 1px solid var(--brass-faint);
 }
+/* 비율이 바뀌는 0.38초(view.js 의 G.syncStage): 자리는 한 번에 잡고 transform 만 움직인다.
+   그동안 패널이 무대 위에 얹히고, 무대가 줄어들 때(.j-spill)는 그림이 새 무대 아래로 --spill 만큼 이어진다 */
+#app.j-flip .j-stage { isolation: isolate; }
+#app.j-flip .j-panel { z-index: 1; }
+.j-stage.j-spill { overflow: visible; }
+.j-stage.j-spill .j-bg::after, .j-stage.j-spill .j-shade, .j-stage.j-spill > .j-fx-vig, .j-stage.j-spill > .j-fx-blood,
+.j-stage.j-spill > .j-fx-flash, .j-stage.j-spill > .j-fx-black { bottom: calc(var(--spill, 0px) * -1); }
 .j-story {
   position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px;
   padding: 18px 22px 12px; transition: opacity 0.5s var(--ease);
@@ -315,22 +360,58 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-acts-foot .j-btn { flex: 1 1 auto; min-height: 44px; }
 .j-acts-endings { flex: 0 0 auto; color: var(--brass); font-size: var(--text-small); letter-spacing: 0.08em; }
 
-/* 퍼즐 셸: 머리줄 48px + pad */
-.j-pz { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding-bottom: var(--safe-bottom); }
-.j-pzhead { position: relative; flex: 0 0 48px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hanji-faint); }
-.j-pztitle { flex: 0 0 auto; max-width: 42%; color: var(--brass); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.04em; }
-#app .j-pzgoal {
-  flex: 1 1 auto; min-width: 0; height: 46px; padding: 0; text-align: left; background: none; border: 0;
-  color: var(--hanji-dim); font-size: var(--text-small); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-#app .j-pzgoal.j-open {
-  position: absolute; left: 0; right: 0; top: 0; z-index: 25; height: auto; min-height: 48px; padding: 13px 14px;
-  white-space: normal; color: var(--hanji); background: var(--ink-3); border-bottom: 1px solid var(--brass-dim);
-}
+/* 퍼즐 셸: 머리줄 52px + pad */
+.j-pz { --pzhead-h: 52px; position: relative; display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; padding-bottom: var(--safe-bottom); }
+.j-pzhead { position: relative; z-index: 25; flex: 0 0 var(--pzhead-h); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--hanji-faint); container-type: inline-size; }
 #app .j-pzhint {
   flex: 0 0 auto; min-width: 58px; height: 44px; padding: 0 12px; background: transparent;
   border: 1px solid var(--brass-dim); border-radius: var(--radius); color: var(--brass); font-size: var(--text-small); letter-spacing: 0.1em;
 }
+/* 두 줄 머리: 작은 제목 줄 + 늘 보이는 안내 한 줄(지금 할 일, 26자까지). 목표 글은 접혀 있다가 머리를 누르면 그 아래로 펼쳐진다.
+   안내 글자는 머리줄 폭에서 힌트 단추를 뺀 자리에 26자가 들어가는 크기로 잡는다(360px 에서 13px 안팎, 넓으면 15px 까지). */
+.j-pzhead-main { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 2px; cursor: pointer; }
+.j-pz-title {
+  flex: 0 0 auto; align-self: flex-start; max-width: 100%; color: var(--brass); font-size: 11.5px; line-height: 1.35; letter-spacing: 0.04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.j-pz-title::after {
+  content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 2px 0 7px; vertical-align: 2px;
+  border-right: 1px solid var(--brass); border-bottom: 1px solid var(--brass); transform: rotate(45deg); opacity: 0.7;
+}
+.j-pz-guide {
+  color: var(--hanji); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: min(15px, calc((100vw - 92px) / 21.4)); font-size: clamp(11px, calc((100cqi - 68px) / 21.4), 15px);
+}
+.j-pz-guide:empty::before { content: '\00a0'; }
+#app .j-pz-goal {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 25; display: none; width: auto; height: auto; min-height: 44px; margin: 0; padding: 12px 14px;
+  text-align: left; white-space: normal; border: 0; border-bottom: 1px solid var(--brass-dim); border-radius: 0;
+  background: var(--ink-3); color: var(--hanji); font-size: var(--text-small); line-height: 1.55;
+}
+#app .j-pz-goal.j-open { display: block; }
+.j-pzhead-main[aria-expanded="true"] .j-pz-title::after { transform: translateY(2px) rotate(225deg); }
+/* 가까워질수록 머리줄 밑이 등잔빛으로 달아오른다(--near 0..1) · 틀리면 주홍 줄이 스친다 · 풀리면 황동 줄이 남는다 — 색은 두고 opacity 만 바꾼다 */
+.j-pzhead::before, .j-pzhead::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; pointer-events: none; opacity: 0; transition: opacity 0.22s var(--ease); }
+.j-pzhead::before { top: 0; background: linear-gradient(0deg, rgba(212, 163, 89, 0.3), rgba(212, 163, 89, 0.07) 55%, rgba(212, 163, 89, 0)); box-shadow: inset 0 -2px 0 var(--brass); }
+.j-pzhead::after { height: 2px; background: var(--vermilion-bright); }
+.j-pzhead.is-near::before { opacity: var(--near, 0); }
+.j-pzhead.is-solved::before { opacity: 0.85; }
+.j-pzhead.is-solved .j-pz-guide { color: #F0CF96; }
+.j-pzhead.is-solved .j-pzhint { opacity: 0.35; pointer-events: none; }
+/* 퍼즐을 불러오는 동안 · 불러오지 못했을 때(pad 안) */
+.j-pz-loading, .j-pz-failed {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 12px 24px; text-align: center; color: var(--hanji-dim); font-family: var(--font-ui); font-size: var(--text-small); line-height: 1.6;
+}
+.j-pz-loading-lamp {
+  flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 226, 168, 0.95), rgba(212, 163, 89, 0.62) 24%, rgba(212, 163, 89, 0.16) 60%, rgba(212, 163, 89, 0));
+}
+.j-pz-loading p, .j-pz-failed p { margin: 0; }
+.j-pz-failed { color: var(--hanji); font-size: var(--text-body); }
+.j-pz-failed p { text-wrap: balance; }
+.j-pz-failed-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 280px; }
+.j-pz-failed-actions .j-btn { flex: 0 0 auto; min-height: 46px; }
 .j-padwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .j-pad { position: relative; width: 100%; height: 100%; }
 .j-pzsheet { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; display: none; align-items: flex-end; background: rgba(10, 10, 12, 0.74); }
@@ -364,7 +445,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-pzs-clue .j-cluegain-name { font-size: calc(var(--text-body) + 2px); }
 .j-pzs-clue .j-cluegain-short { font-size: var(--text-small); margin-top: 4px; }
 
-/* ── 시트(패널 높이 안에서만) ─────────────────────────────────────────────── */
+/* ── 시트(아래 60% — 무대가 높은 장면에서도 같은 크기로 뜬다) ──────────────── */
 .j-veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 35; background: var(--ink); opacity: 0; pointer-events: none; }
 .j-sheets { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 40; pointer-events: none; overflow: hidden; }
 .j-sheets.on { pointer-events: auto; }
@@ -438,7 +519,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 /* ── 모드별 배치 ──────────────────────────────────────────────────────────── */
 #app[data-mode="title"] .j-story, #app[data-mode="title"] .j-dock, #app[data-mode="title"] .j-note { display: none; }
 #app[data-mode="title"] .j-titlepanel { display: flex; }
-#app[data-mode="title"] .j-stage-inner::after { height: 40%; }
+#app[data-mode="title"] .j-floor { height: 40%; }
 #app[data-mode="puzzle"] .j-story, #app[data-mode="puzzle"] .j-dock, #app[data-mode="puzzle"] .j-note { display: none; }
 #app[data-mode="puzzle"] .j-pz { display: flex; }
 #app.j-pz-live .j-pzwrap { display: block; }
@@ -486,7 +567,7 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
   font-family: var(--font-title); letter-spacing: 0.02em;
 }
 .j-record-original { font-family: var(--font-latin), var(--font-hanja); }
-#app button, .j-btn, .j-dock, .j-dock-btn, .j-pztitle, .j-pzhead, .j-pzs-prompt, .j-hint-text, .j-sheet-title,
+#app button, .j-btn, .j-dock, .j-dock-btn, .j-pz-title, .j-pzhead, .j-pz-goal, .j-pzs-prompt, .j-hint-text, .j-sheet-title,
 .j-acts-endings, .j-cluegain-tag, .j-credit, .j-note, .j-empty, .j-endinfo-sum, .j-book-value, .j-act-sub {
   font-family: var(--font-ui); letter-spacing: 0;
 }
@@ -508,13 +589,19 @@ noscript { display: block; padding: 40px 24px; color: var(--hanji); font-family:
 .j-title-large { font-family: var(--font-title); font-weight: 400; letter-spacing: 0.06em; }
 /* 인물과 물건 카드가 함께 뜰 때: 카드를 오른쪽으로 비켜 세우고 줄여서, 인물이 카드의 캡션을 가리지 않게 한다 */
 .j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) { justify-content: flex-end; padding-right: 3%; }
-.j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) .j-show-card { height: 80%; align-self: flex-start; margin-top: 2%; }
-.j-stage-inner:has(.j-show.on:not(.j-show-por)) .j-bust { height: 64%; left: 0; }
+#app .j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) .j-show-card { height: var(--card-h2); align-self: flex-start; margin-top: 2%; }
+/* 작아진 카드의 이름표는 그만큼 키워 적는다 — 낮은 폰에서도 읽힌다 */
+#app[data-stage-mode="cg"] .j-show:not(.j-show-por) .j-show-card svg > text, .j-stage-inner:has(.j-bust.on) .j-show:not(.j-show-por) .j-show-card svg > text {
+  transform-box: fill-box; transform-origin: 50% 40%; transform: scale(1.25);
+}
+.j-stage-inner:has(.j-show.on:not(.j-show-por)) .j-bust { height: var(--bust-h2); left: var(--bust-x2); }
 
 /* ── 6초 결단 ── */
 .j-quick { position: absolute; left: 0; right: 0; top: -2px; height: 6px; z-index: 10; opacity: 0; transition: opacity 0.2s var(--ease); pointer-events: none; }
 .j-quick.on { opacity: 1; }
 /* 6초 결단 동안 선택지 테두리가 심장처럼 뛴다(transform · opacity 만) */
+/* 맥박으로 커지는 폭만큼 목록의 잘리는 자리를 밖으로 민다(자리는 그대로) */
+.j-app.j-quickon .j-list { margin: -4px -8px; padding: 4px 8px; }
 .j-app.j-quickon .j-list .j-choice { animation: j-quick-beat 0.9s var(--ease) infinite; border-color: rgba(212, 163, 89, 0.95); }
 @keyframes j-quick-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.025); } 24% { transform: scale(1); } 36% { transform: scale(1.015); } }
 

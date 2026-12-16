@@ -284,6 +284,7 @@
   font-size: 2.2em;
 }
 .pz-deduction-c-bust > svg { transform-origin: 50% 28%; transition: transform 0.9s var(--ease); }
+.pz-deduction-c-bust.pz-deduction-is-scene > svg { transform-origin: 48% 58%; }   /* 사람이 아닌 상대: 수첩의 펼친 장 쪽으로 다가간다 */
 .pz-deduction-is-strain-1 .pz-deduction-c-bust > svg { transform: scale(1.06); }
 .pz-deduction-is-strain-2 .pz-deduction-c-bust > svg { transform: scale(1.13); }
 .pz-deduction-c-bust::after {
@@ -320,13 +321,17 @@
 .pz-deduction-c-role { flex: 0 0 auto; font-size: 0.7em; color: var(--hanji-dim); text-align: center; line-height: 1.2; word-break: keep-all; }
 .pz-deduction-c-speech { grid-column: 2; grid-row: 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .pz-deduction-c-speaker {
-  flex: 0 0 auto; height: 1.7em; display: flex; align-items: center; gap: 0.6em; font-size: 0.78em; letter-spacing: 0.06em;
+  flex: 0 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.6em;
+  min-height: 1.7em; line-height: 1.3; font-size: 0.78em; letter-spacing: 0.06em;
   transition: opacity 0.25s var(--ease);
 }
-.pz-deduction-c-speaker-no { flex: 0 0 auto; white-space: nowrap; color: var(--brass); font-weight: 700; }
-.pz-deduction-c-speaker-who { color: var(--hanji-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-deduction-c-speaker-no { white-space: nowrap; color: var(--brass); font-weight: 700; }
+/* 누구의 말인지는 자르지 않고, 무너진 줄에서는 그 자리에 딱지가 선다 */
+.pz-deduction-c-speaker-who, .pz-deduction-c-mini { grid-column: 2; grid-row: 1; }
+.pz-deduction-c-speaker-who { color: var(--hanji-dim); word-break: keep-all; }
+.pz-deduction-is-broken .pz-deduction-c-speaker-who { opacity: 0; }
 .pz-deduction-c-mini {
-  margin-left: auto; padding: 0 5px; border: 1px solid var(--vermilion-bright); color: var(--vermilion-bright); font-size: 0.9em;
+  justify-self: start; white-space: nowrap; padding: 0 5px; border: 1px solid var(--vermilion-bright); color: var(--vermilion-bright); font-size: 0.9em;
   opacity: 0; transition: opacity 0.2s var(--ease);
 }
 .pz-deduction-c-speaker.pz-deduction-is-broken .pz-deduction-c-mini { opacity: 1; }
@@ -430,6 +435,14 @@
   font-size: 0.8em; color: var(--hanji-dim); letter-spacing: 0.14em; padding: 6px 14px;
   border-top: 1px solid var(--brass-faint); border-bottom: 1px solid var(--brass-faint);
 }
+
+/* 접힌 아래에 남은 카드 수 */
+.pz-deduction-c-more {
+  position: absolute; right: 6px; bottom: 2px; z-index: 3; pointer-events: none; white-space: nowrap;
+  padding: 2px 10px 3px; border-radius: 10px; font-size: 0.74em; line-height: 1.3; letter-spacing: 0.04em;
+  color: var(--brass); background: var(--ink); box-shadow: 0 0 0 1px var(--brass-dim); transition: opacity 0.2s var(--ease);
+}
+.pz-deduction-c-more.pz-deduction-is-empty { opacity: 0; }
 
 /* ───────── contradiction: 증거 카드 · 다음 말 · 내민다/인정한다 (pad) ───────── */
 .pz-deduction-evc {
