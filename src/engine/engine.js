@@ -106,21 +106,16 @@ export function createGame(opts) {
 
   // ── 서비스 래퍼 ──
   G.sfx = (name) => { try { if (name && typeof G.audio.sfx === 'function') G.audio.sfx(name); } catch (e) { /* 소리 없음 */ } };
-  // 대사 타이핑 블립: 화자마다 다른 높이(Hz). 이름에 들어 있는 낱말로 고른다. 없으면 이름에서 정한다.
-  const BLIP_PITCH = [['저하', 300], ['이서', 520], ['침의', 172], ['내관', 236], ['빈궁', 410], ['사관', 268], ['한수묵', 268],
-    ['안채', 455], ['순라', 196], ['나인', 480], ['상궁', 380], ['노가사', 214], ['나', 214]];
-  const blipHz = (who) => {
-    const name = String(who || '');
-    for (const [k, hz] of BLIP_PITCH) if (name.indexOf(k) >= 0) return hz;
-    let h = 0;
-    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997;
-    return 200 + (h % 260);
-  };
-  G.blip = (who, ch) => {
+  // 대사가 찍히는 동안 붓이 한지를 스친다 — 글자마다가 아니라 서너 글자에 한 번, 고르지 않은 간격으로(전자음은 쓰지 않는다)
+  let brushAt = 0;
+  G.brush = (ch) => {
     try {
-      if (!ch || /[\s.,…·?!"'“”‘’()\[\]]/.test(ch) || typeof G.audio.blip !== 'function') return;
-      if (typeof G.audio.voiceBusy === 'function' && G.audio.voiceBusy()) return; // 목소리가 나는 대사는 블립 없이
-      G.audio.blip(blipHz(who), 0.045);
+      if (!ch || /[\s.,…·?!"'“”‘’()\[\]]/.test(ch)) return;
+      const now = Date.now();
+      if (now < brushAt) return;
+      if (typeof G.audio.voiceBusy === 'function' && G.audio.voiceBusy()) return; // 목소리가 나는 대사는 붓 소리 없이
+      brushAt = now + 130 + Math.random() * 130;
+      G.sfx('brush');
     } catch (e) { /* 소리 없음 */ }
   };
   G.voice = (id) => { try { if (id && !G.turbo && typeof G.audio.voice === 'function') G.audio.voice(id); } catch (e) { /* 소리 없음 */ } };

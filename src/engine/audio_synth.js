@@ -14,7 +14,7 @@
 export const AudioSynth = (() => {
   const SFX_NAMES = ['tick', 'tock', 'gear', 'paper', 'creak', 'lock', 'unlock', 'sting', 'thud', 'footstep',
     'cough', 'blow', 'drop', 'scratch', 'chime', 'rooster', 'success', 'fail', 'flame', 'glass', 'bell', 'seal',
-    'water', 'knock', 'blood'];
+    'water', 'knock', 'brush', 'press', 'blood'];
   const AMBIENT_NAMES = ['rain', 'night', 'clock', 'wind', 'dawn', 'room'];
 
   const TAU = Math.PI * 2;
@@ -356,7 +356,7 @@ export const AudioSynth = (() => {
   }
 
   // ────────────────────────────────────────────────────────────────────────────
-  // 효과음 24종 — fn(G, t, o)   o: { dest, gain, pan, rev, lp, … }
+  // 효과음 26종 — fn(G, t, o)   o: { dest, gain, pan, rev, lp, … }
   // ────────────────────────────────────────────────────────────────────────────
 
   function escapement(G, t, o, name, level) {
@@ -426,9 +426,9 @@ export const AudioSynth = (() => {
       const V = voice(G, o, { gain: 0.36, rev: 0.14 });
       clack(V, t, 0.88, 0.9);
       clack(V, t + 0.095, 1.13, 0.75);
-      partial(V, t + 0.1, 1975, 0.1, 0.16);
-      partial(V, t + 0.1, 2962, 0.06, 0.11);
-      partial(V, t + 0.1, 4441, 0.025, 0.07);
+      partial(V, t + 0.1, 1975, 0.1, 0.05);
+      partial(V, t + 0.1, 2790, 0.09, 0.045);
+      partial(V, t + 0.1, 4441, 0.05, 0.035);
     },
 
     // 거문고 스팅. 술대가 복판을 치고, 낮은 두 줄이 증4도로 어긋난 채 길고 어둡게 남는다
@@ -506,18 +506,38 @@ export const AudioSynth = (() => {
       thump(V, t + 0.3, 92, 48, 0.07, 0.05);
     },
 
-    // 처마 끝의 빗방울 하나. 음높이가 떨어지는 작은 점, 그리고 더 작은 되튐
+    // 물 위에 떨어진 한 방울(이야기의 '한 방울' · 퍼즐). 낮게 떨어지는 둥근 점, 그리고 잔물의 되튐은 잡음으로 —
+    // 되튐을 높은 순음으로 내면 전자음처럼 '삑' 하고 들린다
     drop(G, t, o) {
-      const f = (o && o.f) || rnd(1050, 1750);
-      const V = voice(G, o, { gain: 0.2, rev: 0.25 });
-      const a = vOsc(V, 'sine', f, t, t + 0.16), ag = vGain(V, 0);
-      sweep(a.frequency, t, f, f * 0.52, 0.045);
-      envAD(ag.gain, t, 1, 0.002, 0.018);
+      const f = rnd(560, 800);
+      const V = voice(G, o, { gain: 0.26, rev: 0.25 });
+      const a = vOsc(V, 'sine', f, t, t + 0.14), ag = vGain(V, 0);
+      sweep(a.frequency, t, f, f * 0.5, 0.05);
+      envAD(ag.gain, t, 0.7, 0.002, 0.014);
       chain(a, ag, V.out);
-      const t2 = t + rnd(0.055, 0.085), b = vOsc(V, 'sine', f * 1.9, t2, t2 + 0.1), bg = vGain(V, 0);
-      sweep(b.frequency, t2, f * 1.9, f * 2.5, 0.03);
-      envAD(bg.gain, t2, 0.22, 0.002, 0.012);
-      chain(b, bg, V.out);
+      burst(V, t, 0.03, 1.5, 'bandpass', 1500, 0.8);
+      burst(V, t + rnd(0.055, 0.085), 0.035, 0.7, 'bandpass', rnd(2200, 3000), 1);
+    },
+
+    // 붓이 한지를 한 번 스친다(대사가 찍히는 동안). 순음은 쓰지 않는다 — 아주 작은 섬유질 잡음뿐
+    brush(G, t, o) {
+      // 빗소리와 같은 결이라 비가 오는 장면에서는 묻힌다 → 그때만 올린다
+      const V = voice(G, o, { gain: (S.bed && S.bed.name === 'rain' ? 0.6 : 0.26) * rnd(0.7, 1), rev: 0.04 });
+      const dur = rnd(0.08, 0.15), up = rnd(1700, 2500);
+      const n = vNoise(V, 'pink', t, t + dur + 0.03), bp = vBq(V, 'bandpass', 1300, 0.7), g = vGain(V, 0);
+      line(bp.frequency, t, [[0, 1200], [dur * 0.4, up], [dur, 1500]]);
+      g.gain.setValueCurveAtTime(jag(22, (x) => Math.pow(Math.sin(Math.PI * Math.pow(x, 0.7)), 1.3), 0.35), t, dur);
+      chain(n, vBq(V, 'highpass', 650, 0.5), bp, vBq(V, 'lowpass', 5200, 0.5), g, V.out);
+    },
+
+    // 손끝이 한지를 누른다(선택지를 고를 때). 종이 밑 나무 상의 둔한 소리가 조금 섞인다
+    press(G, t, o) {
+      const V = voice(G, o, { gain: 0.62, rev: 0.06 });
+      burst(V, t, 0.05, 1.8, 'bandpass', 1500, 0.7, 'pink');
+      thump(V, t + 0.004, 190, 120, 0.05, 0.3);
+      const t2 = t + rnd(0.05, 0.07), n = vNoise(V, 'pink', t2, t2 + 0.09), g = vGain(V, 0);
+      g.gain.setValueCurveAtTime(jag(16, (x) => 1.05 * Math.sin(Math.PI * Math.pow(x, 0.8)), 0.35), t2, 0.07);
+      chain(n, vBq(V, 'bandpass', 2600, 0.8), g, V.out);
     },
 
     // 손톱으로 창호지를 두 번 긁는다
@@ -534,13 +554,14 @@ export const AudioSynth = (() => {
       scrape(t + 0.26, 0.1, 0.85);
     },
 
-    // 자명종의 작은 종
+    // 자명종의 작은 종. 한 높이만 남으면 전자음이 된다 — 종의 어긋난 울림(밑울림 · 단삼도 · 오도 · 옥타브)을 함께 둔다
     chime(G, t, o) {
       const V = voice(G, o, { gain: 0.2, rev: 0.32 });
-      const f = 1865;
-      partial(V, t, f, 1, 0.5); partial(V, t, f * 1.004, 0.35, 0.42);
-      partial(V, t, f * 2.41, 0.5, 0.3); partial(V, t, f * 4.27, 0.25, 0.16); partial(V, t, f * 6.48, 0.1, 0.09);
-      burst(V, t, 0.006, 0.25, 'bandpass', 4200, 1);
+      const f = 1046;
+      for (const p of [[0.5, 0.3, 0.6], [1, 0.5, 0.42], [1.006, 0.3, 0.4], [1.19, 0.5, 0.36], [1.51, 0.34, 0.26], [2.01, 0.55, 0.3], [2.66, 0.34, 0.17], [4.13, 0.22, 0.1], [5.9, 0.1, 0.05]]) {
+        partial(V, t, f * p[0], p[1], p[2]);
+      }
+      burst(V, t, 0.006, 0.4, 'bandpass', 4200, 1);
     },
 
     // 먼 데서 첫닭이 운다. 세 마디 — 짧게, 짧게, 길게 끌다가 떨어진다
@@ -605,12 +626,17 @@ export const AudioSynth = (() => {
       for (let i = 0; i < pops; i++) burst(V, t + rnd(0.02, 0.6), rnd(0.004, 0.012), rnd(0.08, 0.3), 'highpass', rnd(2200, 4200), 0.7);
     },
 
-    // 유리가 아주 작게 운다
+    // 유리가 짧게 두 번 부딪는다. 한 높이로 길게 울리면 전자음이 된다 — 서로 어긋난 높이 다섯을 아주 짧게
     glass(G, t, o) {
-      const V = voice(G, o, { gain: 0.13, rev: 0.35 });
-      const f = rnd(3080, 3200);
-      partial(V, t, f, 1, 0.16, 0.001); partial(V, t, f * 2.32, 0.4, 0.1, 0.001); partial(V, t, f * 4.25, 0.12, 0.05, 0.001);
-      burst(V, t, 0.004, 0.2, 'highpass', 6000, 0.7);
+      const V = voice(G, o, { gain: 0.2, rev: 0.12 });
+      const hit = (w, a) => {
+        for (const p of [[1730, 1, 0.02], [2610, 0.95, 0.018], [3540, 0.85, 0.016], [4790, 0.6, 0.012], [6310, 0.4, 0.009]]) {
+          partial(V, w, p[0] * rnd(0.985, 1.015), p[1] * a, p[2], 0.001);
+        }
+        burst(V, w, 0.008, 1.6 * a, 'bandpass', 3200, 0.6);
+      };
+      hit(t, 0.6);
+      hit(t + rnd(0.05, 0.07), 0.4);
     },
 
     // 먼 곳의 큰 종. 가까운 배음끼리 느리게 맥놀이친다
@@ -639,20 +665,20 @@ export const AudioSynth = (() => {
       burst(V, t + 0.13, 0.03, 1.2, 'lowpass', 600, 0.7, 'pink');
     },
 
-    // 물을 조금 따른다
+    // 물을 조금 따른다. 물줄기는 잡음이 맡고, 낮은 거품 몇이 그 밑에서 올라온다
     water(G, t, o) {
       const V = voice(G, o, { gain: 0.22, rev: 0.15 });
       let w = t + 0.02;
-      for (let i = 0; i < 12; i++) {
-        const f = rnd(420, 1300), d = rnd(0.03, 0.05), osc = vOsc(V, 'sine', f, w, w + d + 0.06), g = vGain(V, 0);
-        sweep(osc.frequency, w, f, f * rnd(1.25, 1.6), d);
-        envAD(g.gain, w, rnd(0.3, 1), 0.004, 0.012);
+      for (let i = 0; i < 9; i++) {
+        const f = rnd(300, 720), d = rnd(0.03, 0.05), osc = vOsc(V, 'sine', f, w, w + d + 0.06), g = vGain(V, 0);
+        sweep(osc.frequency, w, f, f * rnd(1.15, 1.35), d);
+        envAD(g.gain, w, rnd(0.2, 0.55), 0.004, 0.012);
         chain(osc, g, V.out);
-        w += rnd(0.025, 0.06);
+        w += rnd(0.035, 0.075);
       }
-      const n = vNoise(V, 'pink', t, t + 0.62), g2 = vGain(V, 0);
-      g2.gain.setValueCurveAtTime(jag(12, (x) => Math.sin(Math.PI * Math.pow(x, 0.7)), 0.35), t, 0.58);
-      chain(n, vBq(V, 'bandpass', 1400, 0.9), vGain(V, 0.9), g2, V.out);
+      const n = vNoise(V, 'pink', t, t + 0.68), g2 = vGain(V, 0);
+      g2.gain.setValueCurveAtTime(jag(26, (x) => Math.sin(Math.PI * Math.pow(x, 0.7)), 0.6), t, 0.64);
+      chain(n, vBq(V, 'bandpass', 1500, 0.6), vGain(V, 6), g2, V.out);
     },
 
     // 나무 문을 손마디로 두 번
@@ -668,19 +694,23 @@ export const AudioSynth = (() => {
     },
   };
 
-  // 새 지저귐(새벽 배경 전용)
-  function chirp(G, t, o) {
-    const V = voice(G, o, { gain: 0.06, rev: 0.4 });
-    const notes = 2 + Math.floor(Math.random() * 4), base = rnd(2500, 4300), rising = Math.random() < 0.5;
-    let w = t;
-    for (let i = 0; i < notes; i++) {
-      const d = rnd(0.045, 0.09), f0 = base * rnd(0.92, 1.08), f1 = f0 * (rising ? rnd(1.15, 1.45) : rnd(0.72, 0.9));
-      const osc = vOsc(V, 'sine', f0, w, w + d + 0.03), g = vGain(V, 0);
-      sweep(osc.frequency, w, f0, f1, d);
-      line(g.gain, w, [[0, 0], [d * 0.3, rnd(0.5, 1)], [d, 0]]);
-      chain(osc, g, V.out);
-      w += d + rnd(0.05, 0.13);
-    }
+  // 처마 끝의 낙숫물 하나(배경 전용). 섬돌에 떨어져 흩어지는 '톡' — 잡음과 낮은 몸통(300Hz 아래)뿐, 높은 순음은 없다
+  function eaveDrop(G, t, o) {
+    const V = voice(G, o, { gain: 0.5, rev: 0.22 });
+    const f = rnd(1300, 2300);
+    burst(V, t, 0.022, 1, 'bandpass', f, 1.2);
+    thump(V, t, 300, 170, 0.035, 0.22);
+    burst(V, t + rnd(0.03, 0.06), 0.03, 0.3, 'bandpass', f * 1.5, 0.9);
+  }
+
+  // 잎새가 한 번 쓸린다(새벽 배경 전용). 담장 밖 회화나무에 남은 바람
+  function leaves(G, t, o) {
+    const V = voice(G, o, { gain: 0.7, rev: 0.12 });
+    const dur = rnd(0.9, 1.8);
+    const n = vNoise(V, 'pink', t, t + dur + 0.05), bp = vBq(V, 'bandpass', 2600, 0.6), g = vGain(V, 0);
+    line(bp.frequency, t, [[0, 2200], [dur * 0.45, rnd(3000, 3900)], [dur, 2300]]);
+    g.gain.setValueCurveAtTime(jag(48, (x) => Math.pow(Math.sin(Math.PI * Math.pow(x, 0.8)), 1.4), 0.5), t, dur);
+    chain(n, vBq(V, 'highpass', 1400, 0.5), bp, g, V.out);
   }
 
   // 심장의 한 번(lub 또는 dub). 낮은 사인에 작은 스피커에서도 남는 윗소리를 얹는다
@@ -746,9 +776,9 @@ export const AudioSynth = (() => {
       bLfo(B, 0.083, 0.06, g1.gain); bLfo(B, 0.127, 0.1, g2.gain);
       B.ev.drip = B.t0 + rnd(0.5, 1.3);
       B.sched = (until) => every(B, 'drip', until, () => rnd(0.6, 2.4), (when) => {
-        const f = rnd(880, 1650), pan = rnd(-0.6, 0.6);
-        VOICES.drop(B.G, when, { dest: B.out, gain: rnd(0.5, 1), pan, f, rev: 0.22 });
-        if (Math.random() < 0.14) VOICES.drop(B.G, when + rnd(0.1, 0.17), { dest: B.out, gain: 0.4, pan, f: f * 0.84, rev: 0.22 });
+        const pan = rnd(-0.6, 0.6);
+        eaveDrop(B.G, when, { dest: B.out, gain: rnd(0.5, 1), pan });
+        if (Math.random() < 0.14) eaveDrop(B.G, when + rnd(0.1, 0.17), { dest: B.out, gain: 0.4, pan });
       });
     },
     // 아주 조용한 밤. 낮은 바람, 멀리서 드물게 떨어지는 물방울
@@ -759,7 +789,7 @@ export const AudioSynth = (() => {
       bLfo(B, 0.05, 0.3, g.gain); bLfo(B, 0.031, 70, lp.frequency);
       B.ev.drip = B.t0 + rnd(2.5, 5);
       B.sched = (until) => every(B, 'drip', until, () => rnd(4, 9), (when) => {
-        VOICES.drop(B.G, when, { dest: B.out, gain: rnd(0.2, 0.34), pan: rnd(-0.7, 0.7), f: rnd(700, 1100), rev: 0.6 });
+        eaveDrop(B.G, when, { dest: B.out, gain: rnd(0.2, 0.34), pan: rnd(-0.7, 0.7), rev: 0.6 });
       });
     },
     // 시계. 일 초에 한 번, 틱과 톡이 번갈아
@@ -787,13 +817,13 @@ export const AudioSynth = (() => {
         wg.gain.setTargetAtTime(0.5 * peak * peak, when + rise * 0.3, rise / 3); wg.gain.setTargetAtTime(0, when + rise, fall / 4);
       });
     },
-    // 새벽. 얇은 공기, 드문 새소리
+    // 새벽. 얇은 공기, 드문드문 쓸리는 잎새
     dawn(B) {
       chain(bNoise(B, 'pink'), bBq(B, 'highpass', 1800, 0.5), bBq(B, 'lowpass', 7000, 0.4), bGain(B, 0.22), B.out);
       chain(bNoise(B, 'pink'), bBq(B, 'lowpass', 240, 0.4), bGain(B, 0.5), B.out);
-      B.ev.bird = B.t0 + rnd(0.8, 2);
-      B.sched = (until) => every(B, 'bird', until, () => rnd(1.6, 5), (when) => {
-        chirp(B.G, when, { dest: B.out, gain: rnd(0.5, 1), pan: rnd(-0.8, 0.8) });
+      B.ev.leaf = B.t0 + rnd(0.8, 2);
+      B.sched = (until) => every(B, 'leaf', until, () => rnd(3, 7), (when) => {
+        leaves(B.G, when, { dest: B.out, gain: rnd(0.5, 1), pan: rnd(-0.6, 0.6) });
       });
     },
     // 방. 거의 아무 소리도 없다
@@ -1131,35 +1161,20 @@ export const AudioSynth = (() => {
     } catch (e) { /* 무시 */ }
   }
 
-  // 타이핑 블립 — 대사 한 글자마다 아주 짧은 음 하나. 화자마다 높이가 조금씩 다르다(파일 0바이트).
-  function blip(hz, level) {
-    try {
-      if (!canPlay()) return;
-      const G = S.G, ms = nowMs();
-      if (G.voices.size >= MAX_VOICES) return;
-      if (S.last.__blip && ms - S.last.__blip < 42) return;    // 한 프레임에 여러 글자가 찍혀도 한 번만
-      S.last.__blip = ms;
-      const f = clamp(Number(hz) || 300, 80, 1400) * rnd(0.975, 1.025);
-      const t = G.ctx.currentTime + 0.005;
-      const V = voice(G, { gain: clamp(Number(level) || 0.05, 0, 0.2) }, { lp: 2400 });
-      const g = vGain(V, 0);
-      const o = vOsc(V, 'triangle', f, t, t + 0.07);
-      o.connect(g); g.connect(V.out);
-      envAD(g.gain, t, 1, 0.004, 0.014);
-    } catch (e) { /* 무시 */ }
-  }
-
   // 숏 보이스 — ./assets/audio/vo/{id}.mp3 를 한 번 재생한다. 파일이 없거나 막히면 아무 소리 없이 지나간다.
   // 음악처럼 <audio> 하나(보이스 데크)를 첫 터치에서 깨워 두고 G.vo 이득에 묶는다. iOS 에서는 터치 안에서 한 번 울린
   // <audio> 만 나중에 스스로 울 수 있고, 그래프에 묶여야 광고 숨죽임 · 끄기 · 음량이 먹는다.
   // 데크를 만들지 못한 환경(WebAudio 없음)에서는 예전처럼 그때그때 새 Audio 로 울린다.
   const VO_DIR = './assets/audio/vo/';
-  // 납품 녹음이 장면보다 들뜬 줄은 조금 낮고 느리게 튼다(높이와 빠르기가 함께 내려간다). 다시 녹음해 받으면 지운다.
+  // 납품 녹음이 장면보다 들뜬 줄은 조금 낮고 느리게 튼다(높이와 빠르기가 함께 내려간다). 다시 녹음해 받으면 그 항목을 지운다.
   // vo_physician_threshold: 높이 중앙값 141Hz · 폭 108~192Hz 로 침의의 다른 줄(82~135Hz)보다 높고 출렁인다 → 0.86배(약 121Hz).
+  // 늦춰 튼 소리도 어색하다는 감독관 검수로 다시 주문했다(dist/VOICE_REDO_05_PACKAGE.zip) — 새 파일을 넣는 커밋에서
+  // 표를 빈 {} 로 비운다(아래에서 이 표를 읽으므로 선언은 남긴다).
   const VO_RATE = { vo_physician_threshold: 0.86 };
   const voMissing = {};
   const VD = { el: null, wired: false, blessed: false, id: null };
   let voNow = null;
+  let voAsked = 0;   // 마지막으로 목소리를 부른 때(ms)
   let silentUrl = null;
   // 0.05초짜리 무음 WAV — 데크를 깨울 때만 쓴다(외부 파일 없음).
   function silence() {
@@ -1266,7 +1281,7 @@ export const AudioSynth = (() => {
       } catch (e) { /* 빠르기를 못 바꾸는 환경 — 그대로 운다 */ }
       voNow = a;
       const tok = ++voTok;
-      const asked = Date.now();
+      const asked = voAsked = Date.now();
       const release = () => { if (tok === voTok) voDuck(false); };
       const done = () => { release(); if (tok === voTok && voNow === a) { voNow = null; primeLater(); } };
       a.addEventListener('playing', () => {
@@ -1303,8 +1318,13 @@ export const AudioSynth = (() => {
     }
     stopVoice();
   }
-  // 목소리가 실제로 나고 있는가 — 그동안은 같은 대사의 타이핑 블립을 내지 않는다(파일이 없으면 false → 블립이 난다).
-  function voiceBusy() { try { return !!(voNow && !voNow.paused && !voNow.ended && voNow.currentTime > 0); } catch (e) { return false; } }
+  // 목소리가 나고 있거나 막 나려는 참인가 — 그동안은 같은 대사의 붓 소리를 내지 않는다(파일이 없으면 false → 붓 소리가 난다).
+  function voiceBusy() {
+    try {
+      if (!voNow || voNow.ended || voNow.error || voNow.paused) return false;
+      return voNow.currentTime > 0 || Date.now() - voAsked < VO_LATE_MS;
+    } catch (e) { return false; }
+  }
 
   // ── 배경 음악 ──
   // 파일을 메모리에 풀지 않고 <audio> 로 흘려 듣는다(3분 곡을 통째로 풀면 한 곡에 60MB). 소리는 WebAudio 그래프(G.mus → master)로
@@ -1553,7 +1573,6 @@ export const AudioSynth = (() => {
     isEnabled() { return S.enabled; },
     setVolume,
     sfx,
-    blip,
     voice: voiceClip,
     voicePrime,
     fadeVoice,

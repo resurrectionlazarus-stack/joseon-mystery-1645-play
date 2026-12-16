@@ -193,7 +193,7 @@ const atLineHead = (node) => {
 };
 
 // 글자 span 배열을 초당 cps 자로 드러낸다. 문장 부호 뒤에 짧게 숨을 쉰다.
-// onChar(ch): 글자가 화면에 찍힐 때마다(타이핑 블립). 한 번에 다 보일 때는 부르지 않는다.
+// onChar(ch): 글자가 화면에 찍힐 때마다(대사의 붓 소리). 한 번에 다 보일 때는 부르지 않는다.
 export function typewriter(chars, cps, scope, onDone, onChar) {
   let done = false;
   let shown = 0;

@@ -190,7 +190,7 @@ export function installStory(G) {
     let chars = renderMarkup(els.text, quoted(b), lookup, { perChar: true, onUnknown: lookup ? G.warnGloss : null });
     // 문단 머리의 여는 따옴표는 왼쪽 여백 밖으로 내민다 — 글자 기둥이 서술과 똑같이 선다
     if (chars.length && chars[0].textContent === '“') chars[0].classList.add('j-q-open');
-    // 대사 뒤 서술: 대사 아래 줄에 내레이션으로, 잠깐 숨을 쉰 뒤 이어서 찍힌다(블립 없음)
+    // 대사 뒤 서술: 대사 아래 줄에 내레이션으로, 잠깐 숨을 쉰 뒤 이어서 찍힌다(붓 소리 없음)
     let afterFirst = null;
     if (b.s && b.after) {
       const span = el('span', 'j-after');
@@ -206,8 +206,8 @@ export function installStory(G) {
     trailTrim();
     fitNow(size);
     trailSlide();
-    const blip = b.s && typed && G.blip ? (ch) => { if (!afterFirst || !afterFirst.classList.contains('on')) G.blip(b.s, ch); } : null;
-    return typewriter(chars, typed ? G.cps() : 9999, G.scope, onTyped, blip);
+    const brush = b.s && typed ? (ch) => { if (!afterFirst || !afterFirst.classList.contains('on')) G.brush(ch); } : null;
+    return typewriter(chars, typed ? G.cps() : 9999, G.scope, onTyped, brush);
   };
 
   // 박자 연출 — 박자가 찍히는 순간 한 번 실행한다(계약 4.1). 장면 전환은 섬광 컷처럼 곧바로 바꾼다.
@@ -479,7 +479,7 @@ export function installStory(G) {
         G.setFlags(c.set);
         G.markChosen(id, node.choices.indexOf(c));
         try { G.haptics.light(); } catch (e) { /* 햅틱 없음 */ }
-        G.sfx('tick');
+        G.sfx('press');
         if (typeof c.sus === 'number' && c.sus && G.addSus(c.sus, c.who || node.who)) { G.caught(); return; }
         G.go(c.next);
       };
@@ -531,14 +531,14 @@ export function installStory(G) {
         if (!again) seen.push(s.id);
         G.logPush('c', '', s.label);
         try { G.haptics.light(); } catch (e) { /* 햅틱 없음 */ }
-        G.sfx('tick');
+        G.sfx('press');
         // 위험한 자리(spots[].sus)는 처음 뒤질 때만 눈을 채운다
         if (!again && typeof s.sus === 'number' && s.sus && G.addSus(s.sus, s.who || node.who)) { G.caught(); return; }
         G.go(s.next);
       };
       const leave = () => {
         G.logPush('c', '', node.exit.label);
-        G.sfx('tick');
+        G.sfx('press');
         G.go(node.exit.next);
       };
       const items = spots.map((s) => ({ label: s.label, hint: s.hint, risk: s.sus > 0 && seen.indexOf(s.id) < 0 ? s.sus : 0, who: s.sus > 0 && seen.indexOf(s.id) < 0 ? s.who || node.who || '' : '', visited: seen.indexOf(s.id) >= 0, onPick: () => goSpot(s) }));
