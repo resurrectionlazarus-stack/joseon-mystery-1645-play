@@ -1167,10 +1167,9 @@ export const AudioSynth = (() => {
   // 데크를 만들지 못한 환경(WebAudio 없음)에서는 예전처럼 그때그때 새 Audio 로 울린다.
   const VO_DIR = './assets/audio/vo/';
   // 납품 녹음이 장면보다 들뜬 줄은 조금 낮고 느리게 튼다(높이와 빠르기가 함께 내려간다). 다시 녹음해 받으면 그 항목을 지운다.
-  // vo_physician_threshold: 높이 중앙값 141Hz · 폭 108~192Hz 로 침의의 다른 줄(82~135Hz)보다 높고 출렁인다 → 0.86배(약 121Hz).
-  // 늦춰 튼 소리도 어색하다는 감독관 검수로 다시 주문했다(dist/VOICE_REDO_05_PACKAGE.zip) — 새 파일을 넣는 커밋에서
-  // 표를 빈 {} 로 비운다(아래에서 이 표를 읽으므로 선언은 남긴다).
-  const VO_RATE = { vo_physician_threshold: 0.86 };
+  // 지금은 비어 있다 — 문턱 줄(0.86배로 틀던 것)은 2026-12-16 낮고 평평하게 다시 뽑아 넣었다(dist/VOICE_REDO_05_PACKAGE.zip).
+  // 아래 voiceClip 이 이 표를 읽으므로 선언째 지우지 않는다(지우면 목소리가 모두 멎는다).
+  const VO_RATE = {};
   const voMissing = {};
   const VD = { el: null, wired: false, blessed: false, id: null };
   let voNow = null;
